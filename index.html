@@ -233,7 +233,7 @@ See LICENSE and NOTICE in the source repository for full license terms and third
         // Dictionary for categorising words via triggerWords
        
        
-        function assignCategory(root) {               
+        function assignGate(root) {               
             const cleanRoot = stripNiqqud(root).replace(/-/g, '').trim();
             if (cleanRoot.length >= 2){
                 return `Gate ${cleanRoot[0]}-${cleanRoot[1]}`;
@@ -241,8 +241,22 @@ See LICENSE and NOTICE in the source repository for full license terms and third
             return cleanRoot.length === 1 ? `Gate ${cleanRoot[0]}` : "Uncategorised";
         
           };
+          const biradicalClusters = {
+            "Cutting & Division":   ["Gate פ-ר", "Gate ג-ז", "Gate ח-ת",
+            "Gate ק-צ"],
+            "Speech & Signal":      ["Gate ד-ב", "Gate א-מ", "Gate ק-ר",
+            "Gate ש-א"],
+            "Motion & Path":        ["Gate ה-ל", "Gate ב-ו", "Gate נ-ס",
+            "Gate ע-ב"]
+          }
+          assignCategory(gateId)
           // Fallback if loop finishes without finding any matches
-        
+          for (let clusterName in biradicalClusters){
+            if (biradicalClusters[clusterName].includes(gateId)){
+                return clusterName;
+            } 
+          }
+          return "Unmapped";
         // --- THE MIDDLEWARE TRANSLATOR ---
         function translatePattern(rawPattern) {
             let p = rawPattern.toLowerCase();
@@ -298,7 +312,8 @@ See LICENSE and NOTICE in the source repository for full license terms and third
                 let hebWord = conjugatedWords[rawPattern];
                 let gamePattern = translatePattern(rawPattern);
                 let pMeaning = getPatternMeaning(gamePattern);
-                let dynamicCategory = assignCategory(root);
+                let dynamicCategory = assignCategory(dynamicGate);
+                let dynamicGate = assignGate(root);
                 // 2. push it into the game's memory
                 vocabData.push({
                     root: root,
@@ -308,7 +323,8 @@ See LICENSE and NOTICE in the source repository for full license terms and third
                     basePattern: gamePattern,          
                     patternMeaning: pMeaning, 
                     rawGrammar: rawPattern,
-                    categoryId: dynamicCategory          
+                    categoryId: dynamicCategory 
+                    gateId: dynamicGate         
                 });
             }
         }
@@ -475,7 +491,7 @@ See LICENSE and NOTICE in the source repository for full license terms and third
         }
 
         function toggleChildren(parentId, isHidden) { linksData.forEach(l => { let sId = typeof l.source === 'object' ? l.source.id : l.source; let tId = typeof l.target === 'object' ? l.target.id : l.target; if (sId === parentId) { let childNode = nodesData.find(n => n.id === tId); if (childNode) { childNode.hidden = isHidden; if (isHidden) toggleChildren(childNode.id, true); } } }); }
-        function toggleNodeChildren(event, d) { if (d.type === 'core' || d.type === 'category' || d.type === 'tri') { let childrenIds = linksData.filter(l => (typeof l.source === 'object' ? l.source.id : l.source) === d.id).map(l => typeof l.target === 'object' ? l.target.id : l.target); if (childrenIds.length > 0) { let firstChild = nodesData.find(n => n.id === childrenIds[0]); if (firstChild) { let targetHiddenState = !firstChild.hidden; if (targetHiddenState === false) { childrenIds.forEach(cId => { let child = nodesData.find(n => n.id === cId); if (child) child.hidden = false; }); } else { toggleChildren(d.id, true); } simulation.alpha(1).restart(); updateGraph(); } } } }
+        function toggleNodeChildren(event, d) { if (d.type === 'core' || d.type === 'category' || d.type === 'tri' || d.type === 'gate') { let childrenIds = linksData.filter(l => (typeof l.source === 'object' ? l.source.id : l.source) === d.id).map(l => typeof l.target === 'object' ? l.target.id : l.target); if (childrenIds.length > 0) { let firstChild = nodesData.find(n => n.id === childrenIds[0]); if (firstChild) { let targetHiddenState = !firstChild.hidden; if (targetHiddenState === false) { childrenIds.forEach(cId => { let child = nodesData.find(n => n.id === cId); if (child) child.hidden = false; }); } else { toggleChildren(d.id, true); } simulation.alpha(1).restart(); updateGraph(); } } } }
         simulation.on("tick", () => { linkElements.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y); nodeElements.attr("transform", d => `translate(${d.x},${d.y})`); });
         function updateClock() { gameTimeSeconds++; let m = Math.floor(gameTimeSeconds / 60).toString().padStart(2, '0'); let s = (gameTimeSeconds % 60).toString().padStart(2, '0'); document.getElementById("clock-display").innerText = `${m}:${s}`; }
 
@@ -559,6 +575,7 @@ See LICENSE and NOTICE in the source repository for full license terms and third
         // --- MASTERGRAPH RENDERER ---
         let masterSimulation;
         function renderMastergraph() {
+              if (!nodesData.find(n => n.id === gateId)){nodesData.push({id: gateId, type: 'gate', label: gateId, color: wordColor, x: cx + jiggle(), y: cy + jiggle(), hidden: false}); linksData.push({source: catId, target: gateId});
             const svg = d3.select("#mastergraph-board"); svg.selectAll("*").remove();
             svg.append("rect").attr("width", "100%").attr("height", "100%").style("fill", "none").style("pointer-events", "all");
             const container = svg.append("g").attr("class", "zoom-container");
@@ -643,11 +660,13 @@ See LICENSE and NOTICE in the source repository for full license terms and third
         function spawnHierarchy() {
             const wordColor = patternColors[currentTarget.basePattern] || currentTarget.color || '#f59e0b';
             const catId = currentTarget.categoryId || "Uncategorized"; const triData = rootDictionary.triRoots[currentTarget.root]; 
+            const gateId = currentTarget.gateId || "Gate ?";
             const triId = currentTarget.root; const baseWordId = currentTarget.uId; const wordId = baseWordId + '-' + Date.now(); 
             const cx = window.innerWidth / 2; const cy = window.innerHeight / 2; const jiggle = () => (Math.random() - 0.5) * 30;
 
             if (!nodesData.find(n => n.id === catId)) { nodesData.push({ id: catId, type: 'category', label: catId, color: wordColor, x: cx + jiggle(), y: cy + jiggle(), hidden: false }); linksData.push({ source: "Sys.Core", target: catId }); }
-            if (!nodesData.find(n => n.id === triId)) { nodesData.push({ id: triId, type: 'tri', label: triData ? triData.hebrew : triId, color: wordColor, x: cx + jiggle(), y: cy + jiggle(), hidden: false }); linksData.push({ source: catId, target: triId }); }
+            if (!nodesData.find(n => n.id === triId)) { nodesData.push({ id: triId, type: 'tri', label: triData ? triData.hebrew : triId, color: wordColor, x: cx + jiggle(), y: cy + jiggle(), hidden: false }); linksData.push({ source: gateId, target: triId }); }
+            if (!nodesData.find(n => n.id === gateId)){nodesData.push({id: gateId, type: 'gate', label: gateId, color: wordColor, x: cx + jiggle(), y: cy + jiggle(), hidden: false}); linksData.push({source: catId, target: gateId});
             nodesData.push({ id: wordId, type: 'word', label: currentTarget.targetHebrew, color: wordColor, targetTranslation: currentTarget.targetTranslation, basePattern: currentTarget.basePattern, patternMeaning: currentTarget.patternMeaning, x: cx + jiggle(), y: cy + jiggle(), hidden: false });
             linksData.push({ source: triId, target: wordId });
 
