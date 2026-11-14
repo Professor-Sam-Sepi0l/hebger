@@ -249,14 +249,15 @@ See LICENSE and NOTICE in the source repository for full license terms and third
             "Motion & Path":        ["Gate ה-ל", "Gate ב-ו", "Gate נ-ס",
             "Gate ע-ב"]
           }
-          assignCategory(gateId)
+          function assignCategory(gateId){
           // Fallback if loop finishes without finding any matches
           for (let clusterName in biradicalClusters){
             if (biradicalClusters[clusterName].includes(gateId)){
                 return clusterName;
-            } 
-          }
+            }
+          };
           return "Unmapped";
+        }
         // --- THE MIDDLEWARE TRANSLATOR ---
         function translatePattern(rawPattern) {
             let p = rawPattern.toLowerCase();
