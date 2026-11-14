@@ -580,6 +580,7 @@ See LICENSE and NOTICE in the source repository for full license terms and third
         // --- MASTERGRAPH RENDERER ---
         let masterSimulation;
         function renderMastergraph() {
+            
             const svg = d3.select("#mastergraph-board"); svg.selectAll("*").remove();
             svg.append("rect").attr("width", "100%").attr("height", "100%").style("fill", "none").style("pointer-events", "all");
             const container = svg.append("g").attr("class", "zoom-container");
@@ -588,10 +589,11 @@ See LICENSE and NOTICE in the source repository for full license terms and third
             mNodes.push({ id: 'HebrewCore', label: 'שורש', type: 'core', color: '#f59e0b' });
             const masteredWords = vocabData.filter(v => masterLexicon.includes(v.id || v.targetWord));
             masteredWords.forEach(w => {
-                let catId = w.categoryId || "Uncategorized"; let rootId = w.root; let wordId = "master_" + (w.id || w.targetWord);
+                let catId = w.categoryId || "Uncategorized"; let gateId = w.gateId || "Gate ?"; let rootId = w.root; let wordId = "master_" + (w.id || w.targetWord);
                 let catColor = categoryColors[catId] || '#f59e0b'; let wordColor = patternColors[w.basePattern] || catColor;
                 if (!mNodes.find(n => n.id === catId)) { mNodes.push({ id: catId, label: catId.toUpperCase(), type: 'category', color: catColor }); mLinks.push({ source: 'HebrewCore', target: catId }); }
-                if (!mNodes.find(n => n.id === rootId)) { mNodes.push({ id: rootId, label: rootId, type: 'tri', color: catColor }); mLinks.push({ source: catId, target: rootId }); }
+                if (!mNodes.find(n =>n.id === gateId )){ mNodes.push({id: gateId, label: gateId, type:'gate', color: catColor }); mLinks.push({source: catId, target: gateId});}
+                if (!mNodes.find(n => n.id === rootId)) { mNodes.push({ id: rootId, label: rootId, type: 'tri', color: catColor }); mLinks.push({ source: gateId, target: rootId }); }
                 if (!mNodes.find(n => n.id === wordId)) { mNodes.push({ id: wordId, label: w.targetHebrew, type: 'word', color: wordColor, translation: w.targetTranslation }); mLinks.push({ source: rootId, target: wordId }); }
             });
             masterSimulation = d3.forceSimulation(mNodes).velocityDecay(0.85).force("link", d3.forceLink(mLinks).id(d => d.id).distance(d => (d.source.type === 'core' ? 250 : 120))).force("charge", d3.forceManyBody().strength(d => (d.type === 'core' ? -3000 : -800))).force("collide", d3.forceCollide().radius(d => (d.type === 'core' ? 60 : 40)).iterations(3)).force("center", d3.forceCenter(window.innerWidth / 2, window.innerHeight / 2));
