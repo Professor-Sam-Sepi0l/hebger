@@ -1,0 +1,10 @@
+# Offline builder caches & raw dumps
+scripts/.cache/
+*.jsonl
+*.jsonl.gz
+*.onnx
+*.onnx.json
+.venv/
+__pycache__/
+*.pyc
+node_modules/
