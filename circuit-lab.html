@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<!--
+SPDX-License-Identifier: PolyForm-Shield-1.0.0
+License-URL: https://polyformproject.org/licenses/shield/1.0.0
+Required Notice: Copyright (c) 2026 Professor-Sam-Sepi0l (https://github.com/Professor-Sam-Sepi0l/hebger)
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hebger Co-Architect Visual Circuit Lab</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #07090e;
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(320px, 1.4fr) minmax(300px, 1fr);
+      gap: 18px;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: #111520;
+      border: 1px solid #232a3b;
+      border-radius: 10px;
+      padding: 16px;
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; color: #f8fafc; }
+    h2 { margin: 0 0 10px; font-size: 15px; color: #38bdf8; }
+    .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: #94a3b8; margin-bottom: 12px; }
+    .pill { padding: 3px 8px; border-radius: 999px; font-weight: 600; font-size: 11px; }
+    .red { background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid #ef4444; }
+    .yellow { background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid #f59e0b; }
+    .green { background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid #10b981; }
+    .socket-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      border-radius: 7px;
+      background: #0b0e16;
+      border: 1px solid #1e2536;
+      font-size: 13px;
+    }
+    .probe-controls { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    input, button {
+      background: #0b0e16;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    button {
+      cursor: pointer;
+      border-color: #38bdf8;
+      color: #38bdf8;
+      font-weight: 600;
+    }
+    button:hover { background: rgba(56,189,248,0.14); }
+    .xray-log {
+      margin-top: 10px;
+      background: #090b10;
+      border: 1px solid #1e2433;
+      border-radius: 6px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="grid">
+    <div class="card">
+      <h1>Hebger v1.0 — Live D3 Module Circuit Board</h1>
+      <div class="legend">
+        <span class="pill red">Red = Open Coding Socket</span>
+        <span class="pill yellow">Yellow = AI-Wired Plumbing</span>
+        <span class="pill green">Green = Hand-Wired & Verified</span>
+      </div>
+      <div id="xray-mount"></div>
+    </div>
+
+    <div class="card">
+      <h2>Live Socket Probe & Packet Injector</h2>
+      <div id="socket-status-list"></div>
+      <p style="font-size:12px; color:#94a3b8; line-height:1.5;">
+        Edit <code>src/utils.js</code>, <code>src/patterns.js</code>, <code>src/gates.js</code>, or <code>src/state.js</code>, save, and refresh (while running <code>npm run test:watch</code> in your terminal) to watch nodes flip from Red to Green and fire live packets across the graph!
+      </p>
+      <div class="probe-controls">
+        <input id="probe-input" dir="auto" value="דיבר" placeholder="Type Hebrew / Root / Gloss..." />
+        <button id="btn-fire-probe" type="button">Fire Test Packets</button>
+      </div>
+      <pre id="probe-output" style="margin-top:12px; padding:10px; background:#090b10; border:1px solid #1e2433; border-radius:6px; font-size:12px; white-space:pre-wrap; color:#a7f3d0;">Click "Fire Test Packets" to pulse your circuits.</pre>
+    </div>
+  </div>
+
+  <script type="module">
+    import { el, stripNiqqud, checkRootMatch, checkHebrewMatch, checkTranslationMatch } from "./src/utils.js";
+    import { classifyEntryPattern, buildRtlAssembly } from "./src/patterns.js";
+    import { assignGate, assignCategory, LOANWORD_GATE_ID } from "./src/gates.js";
+    import { createGameState, submitAnswer } from "./src/state.js";
+    import { mountXrayCircuitBoard } from "./src/xray.js";
+
+    const sampleEntry = {
+      id: "heb_demo",
+      root: "ד-ב-ר",
+      isLoanword: false,
+      isCoreForm: true,
+      pos: "verb",
+      binyan: "pi'el",
+      tense: "past",
+      basePattern: "Kitev",
+      patternMeaning: "Action Process (Intensive Active)",
+      hebrewNiqqud: "דִּבֵּר",
+      hebrewPlain: "דיבר",
+      acceptedPlain: ["דיבר", "דבר"],
+      translit: "diber",
+      targetTranslation: "spoke; to speak",
+    };
+
+    function runLiveProbes() {
+      const utilsOk =
+        stripNiqqud("דִּבֵּר") === "דבר" &&
+        checkRootMatch("דבר", "ד-ב-ר") === true &&
+        checkHebrewMatch("דיבר", sampleEntry) === true &&
+        checkTranslationMatch("speak", "to speak (coll.)") === true;
+
+      const patternsOk =
+        classifyEntryPattern({ pos: "verb", binyan: "huf'al", root: "פ-ע-ל" }) === "Huchtav" &&
+        buildRtlAssembly(sampleEntry).isCanonical === true;
+
+      const gatesOk =
+        assignGate("כ-ת-ב", false) === "Gate כ-ת" &&
+        assignGate("טורניר", true) === LOANWORD_GATE_ID &&
+        assignCategory("Gate כ-ת") === "Inscription & Creation";
+
+      const mockState = {
+        ...createGameState({ vocabData: [sampleEntry] }),
+        phase: "ROOT",
+        currentTarget: sampleEntry,
+      };
+      const stateOk = submitAnswer(mockState, "ד-ב-ר").accepted === true;
+
+      return { utils: utilsOk, patterns: patternsOk, gates: gatesOk, state: stateOk };
+    }
+
+    const status = runLiveProbes();
+    const board = mountXrayCircuitBoard(document.getElementById("xray-mount"), {
+      socketStatus: status,
+      standalone: true,
+    });
+
+    const listEl = document.getElementById("socket-status-list");
+    const rows = [
+      ["Socket #1: src/utils.js", status.utils, "6 pure Hebrew & gloss circuits"],
+      ["Socket #2: src/patterns.js", status.patterns, "7 Binyanim, 13 Mishkalim & RTL stage"],
+      ["Socket #3: src/gates.js", status.gates, "Bi-Radical Gates & loanword isolation"],
+      ["Socket #4: src/state.js", status.state, "Pure FSM answer-grading reducer"],
+    ];
+    for (const [name, ok, desc] of rows) {
+      listEl.appendChild(
+        el("div", { className: "socket-row" }, [
+          el("div", {}, [
+            el("strong", { textContent: name }),
+            el("div", { textContent: desc, style: { fontSize: "11px", color: "#94a3b8" } }),
+          ]),
+          el("span", { className: `pill ${ok ? "green" : "red"}`, textContent: ok ? "WIRED" : "OPEN SOCKET" }),
+        ])
+      );
+    }
+
+    document.getElementById("btn-fire-probe").addEventListener("click", () => {
+      const val = document.getElementById("probe-input").value;
+      const hebOk = checkHebrewMatch(val, sampleEntry);
+      const rootOk = checkRootMatch(val, sampleEntry.root);
+      const gate = assignGate(sampleEntry.root, false);
+      const cat = assignCategory(gate);
+      const pat = classifyEntryPattern(sampleEntry);
+      document.getElementById("probe-output").textContent =
+        `Input: "${val}" against target דִּבֵּר (ד-ב-ר, Pi'el Past)\n` +
+        `• checkHebrewMatch: ${hebOk}\n` +
+        `• checkRootMatch:   ${rootOk}\n` +
+        `• classifyPattern:  ${pat}\n` +
+        `• assignGate:       ${gate} -> ${cat}`;
+    });
+  </script>
+</body>
+</html>

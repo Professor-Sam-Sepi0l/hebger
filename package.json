@@ -1,0 +1,12 @@
+{
+  "name": "hebger",
+  "version": "1.0.0",
+  "description": "Hebrew Semantic Engine — interactive root-pattern compilation & D3.js linguistic network game",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/verify.mjs",
+    "test:watch": "node --test --watch tests/verify.mjs",
+    "serve": "python3 -m http.server 8000"
+  }
+}

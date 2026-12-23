@@ -1,0 +1,105 @@
+/*
+SPDX-License-Identifier: PolyForm-Shield-1.0.0
+License-URL: https://polyformproject.org/licenses/shield/1.0.0
+Required Notice: Copyright (c) 2026 Professor-Sam-Sepi0l (https://github.com/Professor-Sam-Sepi0l/hebger)
+*/
+
+import { emitTrace } from "./xrayBus.js";
+
+export const STORAGE_KEYS = {
+  LEXICON: "hebrewSemanticOS_Lexicon",
+  PROGRESS: "hebrewSemanticOS_Progress",
+  SETTINGS: "hebrewSemanticOS_Settings",
+};
+
+export const DEFAULT_SETTINGS = {
+  musicVolume: 0.3,
+  sfxVolume: 0.8,
+  musicMuted: false,
+  voiceEnabled: true,
+  conjugationMode: "core", // "core" | "all"
+  defDrill: true,
+  transDrill: true,
+  deconstructMode: false,
+  cheatScript: "hebrew", // "hebrew" | "translit"
+};
+
+const memoryFallback = new Map();
+
+function getBackend(customStorage) {
+  if (customStorage) return customStorage;
+  if (typeof globalThis !== "undefined" && globalThis.localStorage) {
+    return globalThis.localStorage;
+  }
+  return {
+    getItem: (k) => (memoryFallback.has(k) ? memoryFallback.get(k) : null),
+    setItem: (k, v) => memoryFallback.set(k, String(v)),
+    removeItem: (k) => memoryFallback.delete(k),
+  };
+}
+
+function safeParse(raw, fallback) {
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+export function loadSavedState(customStorage = null) {
+  const store = getBackend(customStorage);
+
+  const rawLex = safeParse(store.getItem(STORAGE_KEYS.LEXICON), []);
+  const masterLexicon = Array.isArray(rawLex)
+    ? [...new Set(rawLex.filter((x) => typeof x === "string" && x.length > 0))]
+    : [];
+
+  const rawProg = safeParse(store.getItem(STORAGE_KEYS.PROGRESS), null);
+  const progress = {
+    round: Number.isInteger(rawProg?.round) && rawProg.round >= 1 ? rawProg.round : 1,
+    half: rawProg?.half === 2 ? 2 : 1,
+  };
+
+  const rawSettings = safeParse(store.getItem(STORAGE_KEYS.SETTINGS), {});
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    ...(typeof rawSettings === "object" && rawSettings ? rawSettings : {}),
+  };
+  if (settings.conjugationMode !== "all") settings.conjugationMode = "core";
+  if (settings.cheatScript !== "translit") settings.cheatScript = "hebrew";
+
+  emitTrace("storage", "state", "loadSavedState", {
+    unlockedCount: masterLexicon.length,
+    round: progress.round,
+  });
+
+  return { masterLexicon, progress, settings };
+}
+
+export function saveMasterLexicon(masterLexicon, customStorage = null) {
+  const store = getBackend(customStorage);
+  store.setItem(STORAGE_KEYS.LEXICON, JSON.stringify([...new Set(masterLexicon ?? [])]));
+}
+
+export function saveRoundProgress(progress, customStorage = null) {
+  const store = getBackend(customStorage);
+  store.setItem(
+    STORAGE_KEYS.PROGRESS,
+    JSON.stringify({ round: progress?.round || 1, half: progress?.half === 2 ? 2 : 1 })
+  );
+}
+
+export function saveSettings(settings, customStorage = null) {
+  const store = getBackend(customStorage);
+  store.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify({ ...DEFAULT_SETTINGS, ...(settings ?? {}) }));
+}
+
+export function clearAllSavedData(customStorage = null) {
+  const store = getBackend(customStorage);
+  store.removeItem(STORAGE_KEYS.LEXICON);
+  store.removeItem(STORAGE_KEYS.PROGRESS);
+  store.removeItem(STORAGE_KEYS.SETTINGS);
+  emitTrace("storage", "state", "clearAllSavedData", null);
+}
