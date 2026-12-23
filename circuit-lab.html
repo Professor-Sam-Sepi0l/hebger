@@ -105,9 +105,9 @@ Required Notice: Copyright (c) 2026 Professor-Sam-Sepi0l (https://github.com/Pro
   </div>
 
   <script type="module">
-    import { el, stripNiqqud, checkRootMatch, checkHebrewMatch, checkTranslationMatch } from "./src/utils.js";
-    import { classifyEntryPattern, buildRtlAssembly } from "./src/patterns.js";
-    import { assignGate, assignCategory, LOANWORD_GATE_ID } from "./src/gates.js";
+    import { el, stripNiqqud, normalizeRoot, checkRootMatch, checkHebrewMatch, checkTranslationMatch, shuffle } from "./src/utils.js";
+    import { classifyEntryPattern, getPatternMeta, filterPatternExamples, buildRtlAssembly } from "./src/patterns.js";
+    import { assignGate, getGateInfo, assignCategory, LOANWORD_GATE_ID } from "./src/gates.js";
     import { createGameState, submitAnswer } from "./src/state.js";
     import { mountXrayCircuitBoard } from "./src/xray.js";
 
@@ -129,20 +129,26 @@ Required Notice: Copyright (c) 2026 Professor-Sam-Sepi0l (https://github.com/Pro
     };
 
     function runLiveProbes() {
-      const utilsOk =
-        stripNiqqud("דִּבֵּר") === "דבר" &&
-        checkRootMatch("דבר", "ד-ב-ר") === true &&
-        checkHebrewMatch("דיבר", sampleEntry) === true &&
-        checkTranslationMatch("speak", "to speak (coll.)") === true;
+      const c11 = stripNiqqud("דִּבֵּר") === "דבר";
+      const c12 = normalizeRoot("ה-ל-ך") === "הלכ";
+      const c13 = checkRootMatch("דבר", "ד-ב-ר") === true && checkRootMatch("", "ד-ב-ר") === false;
+      const c14 = checkHebrewMatch("דיבר", sampleEntry) === true && checkHebrewMatch("דבר", sampleEntry) === true;
+      const c15 = checkTranslationMatch("speak", "to speak (coll.)") === true;
+      const srcArr = [1, 2, 3, 4];
+      const shuf = shuffle(srcArr);
+      const c16 = Array.isArray(shuf) && shuf.length === 4 && srcArr.join(",") === "1,2,3,4";
+      const utilsOk = c11 && c12 && c13 && c14 && c15 && c16;
 
-      const patternsOk =
-        classifyEntryPattern({ pos: "verb", binyan: "huf'al", root: "פ-ע-ל" }) === "Huchtav" &&
-        buildRtlAssembly(sampleEntry).isCanonical === true;
+      const c21 = classifyEntryPattern({ pos: "verb", binyan: "huf'al", root: "פ-ע-ל" }) === "Huchtav";
+      const c22 = getPatternMeta("Hichtiv")?.hebrewTitle === "הִפְעִיל";
+      const c23 = filterPatternExamples([sampleEntry], "Kitev", { tense: "past" }).length === 1;
+      const c24 = buildRtlAssembly(sampleEntry).isCanonical === true;
+      const patternsOk = c21 && c22 && c23 && c24;
 
-      const gatesOk =
-        assignGate("כ-ת-ב", false) === "Gate כ-ת" &&
-        assignGate("טורניר", true) === LOANWORD_GATE_ID &&
-        assignCategory("Gate כ-ת") === "Inscription & Creation";
+      const c31 = assignGate("כ-ת-ב", false) === "Gate כ-ת" && assignGate("טורניר", true) === LOANWORD_GATE_ID;
+      const c32 = getGateInfo("Gate כ-ת")?.cluster === "Inscription & Creation";
+      const c33 = assignCategory("Gate כ-ת") === "Inscription & Creation";
+      const gatesOk = c31 && c32 && c33;
 
       const mockState = {
         ...createGameState({ vocabData: [sampleEntry] }),
@@ -151,7 +157,18 @@ Required Notice: Copyright (c) 2026 Professor-Sam-Sepi0l (https://github.com/Pro
       };
       const stateOk = submitAnswer(mockState, "ד-ב-ר").accepted === true;
 
-      return { utils: utilsOk, patterns: patternsOk, gates: gatesOk, state: stateOk };
+      return {
+        utils: utilsOk,
+        patterns: patternsOk,
+        gates: gatesOk,
+        state: stateOk,
+        sub: {
+          utils: [["1.1", c11], ["1.2", c12], ["1.3", c13], ["1.4", c14], ["1.5", c15], ["1.6", c16]],
+          patterns: [["2.1", c21], ["2.2", c22], ["2.3", c23], ["2.4", c24]],
+          gates: [["3.1", c31], ["3.2", c32], ["3.3", c33]],
+          state: [["4.1", stateOk]],
+        },
+      };
     }
 
     const status = runLiveProbes();
@@ -162,19 +179,30 @@ Required Notice: Copyright (c) 2026 Professor-Sam-Sepi0l (https://github.com/Pro
 
     const listEl = document.getElementById("socket-status-list");
     const rows = [
-      ["Socket #1: src/utils.js", status.utils, "6 pure Hebrew & gloss circuits"],
-      ["Socket #2: src/patterns.js", status.patterns, "7 Binyanim, 13 Mishkalim & RTL stage"],
-      ["Socket #3: src/gates.js", status.gates, "Bi-Radical Gates & loanword isolation"],
-      ["Socket #4: src/state.js", status.state, "Pure FSM answer-grading reducer"],
+      ["Socket #1: src/utils.js", status.utils, "6 pure Hebrew & gloss circuits", status.sub.utils],
+      ["Socket #2: src/patterns.js", status.patterns, "7 Binyanim, 13 Mishkalim & RTL stage", status.sub.patterns],
+      ["Socket #3: src/gates.js", status.gates, "Bi-Radical Gates & loanword isolation", status.sub.gates],
+      ["Socket #4: src/state.js", status.state, "Pure FSM answer-grading reducer", status.sub.state],
     ];
-    for (const [name, ok, desc] of rows) {
+    for (const [name, ok, desc, subList] of rows) {
+      const subBadges = el(
+        "div",
+        { style: { display: "flex", gap: "5px", flexWrap: "wrap", marginTop: "6px" } },
+        subList.map(([id, subOk]) =>
+          el("span", {
+            className: `pill ${subOk ? "green" : "red"}`,
+            textContent: `${id} ${subOk ? "✔" : "•"}`,
+          })
+        )
+      );
       listEl.appendChild(
         el("div", { className: "socket-row" }, [
           el("div", {}, [
             el("strong", { textContent: name }),
             el("div", { textContent: desc, style: { fontSize: "11px", color: "#94a3b8" } }),
+            subBadges,
           ]),
-          el("span", { className: `pill ${ok ? "green" : "red"}`, textContent: ok ? "WIRED" : "OPEN SOCKET" }),
+          el("span", { className: `pill ${ok ? "green" : "red"}`, textContent: ok ? "WIRED" : "IN PROGRESS" }),
         ])
       );
     }

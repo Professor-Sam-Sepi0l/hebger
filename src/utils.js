@@ -29,8 +29,10 @@ const SOFIT_MAP = { "ך": "כ", "ם": "מ", "ן": "נ", "ף": "פ", "ץ": "צ" }
  */
 export function stripNiqqud(text) {
   // TODO [SOCKET 1.1]: Replace the line below with your Regex Normalizer Pipe
-  return undefined;
-}
+  return String(text ?? "").replace(/[\u0591-\u05C7]/g, "");
+
+  }
+
 
 /**
  * CIRCUIT 2: normalizeRoot(text)
@@ -46,8 +48,18 @@ export function stripNiqqud(text) {
  */
 export function normalizeRoot(text) {
   // TODO [SOCKET 1.2]: Wire normalizeRoot
-  return undefined;
+  const plain = stripNiqqud(text);
+  let result = "";
+
+  for (const ch of plain){
+    const mapped = SOFIT_MAP[ch] || ch;
+    if (mapped >= "א" && mapped <= "ת" ){
+      result += mapped;
+    }
+  }
+  return result;
 }
+
 
 /**
  * CIRCUIT 3: checkRootMatch(userInput, targetRoot)
@@ -61,7 +73,12 @@ export function normalizeRoot(text) {
  */
 export function checkRootMatch(userInput, targetRoot) {
   // TODO [SOCKET 1.3]: Wire checkRootMatch
-  return false;
+  const a = normalizeRoot(userInput);
+  const b = normalizeRoot(targetRoot);
+
+  const valid = a.length > 0 && a === b;
+  emitTrace("utils", "state", "checkRootMatch", {userInput, targetRoot, valid});
+  return valid;
 }
 
 /**
@@ -72,8 +89,8 @@ export function checkRootMatch(userInput, targetRoot) {
  * [JS Mishkal]:       Guard Clause + Set Membership Sieve (`new Set([...])`)
  *
  * Spec:
- * - Guard: if `!entry`, return `false`. Trim & lowercase `String(userInput ?? "")`; if empty, return `false`.
- * - Strip quotes `['"׳״]` and Niqqud from user input -> `cleanInput`.
+ * - Guard: if `!entry`, return `false`.  & lowercase `String(userInput ?? "")`; if empty, return `false`.
+ * - Strip quotes `['"׳״]` and Niqqud from uTrimser input -> `cleanInput`.
  * - If `entry.translit` (lowercased, quotes stripped) is non-empty and equals `cleanInput`, return `true`.
  * - Build a `new Set(...)` of `stripNiqqud(...)` for `entry.hebrewPlain`, `entry.hebrewNiqqud`,
  *   and every string inside `entry.acceptedPlain ?? []` (delete `""` so empty strings never match!).
