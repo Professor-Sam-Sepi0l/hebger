@@ -60,82 +60,85 @@ export function mountXrayCircuitBoard(containerEl, { socketStatus = {}, standalo
   containerEl.appendChild(wrapper);
 
   const nodeMap = Object.fromEntries(CIRCUIT_MODULES.map((m) => [m.id, m]));
-  let nodeSelection = null;
-  let packetLayer = null;
+  const NS = "http://www.w3.org/2000/svg";
+  const svgEl = (tag, attrs = {}) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    return n;
+  };
 
-  if (d3) {
-    const svg = d3.select(svgNode);
-    const edgeLayer = svg.append("g");
-    const nodeLayer = svg.append("g");
-    packetLayer = svg.append("g");
+  const edgeLayer = svgEl("g");
+  const nodeLayer = svgEl("g");
+  const packetLayer = svgEl("g");
+  svgNode.append(edgeLayer, nodeLayer, packetLayer);
 
-    edgeLayer
-      .selectAll("line")
-      .data(CIRCUIT_EDGES)
-      .enter()
-      .append("line")
-      .attr("x1", (d) => nodeMap[d[0]].x)
-      .attr("y1", (d) => nodeMap[d[0]].y)
-      .attr("x2", (d) => nodeMap[d[1]].x)
-      .attr("y2", (d) => nodeMap[d[1]].y)
-      .attr("stroke", "#283044")
-      .attr("stroke-width", 2)
-      .attr("stroke-dasharray", "4 3");
+  for (const [a, b] of CIRCUIT_EDGES) {
+    edgeLayer.appendChild(
+      svgEl("line", {
+        x1: nodeMap[a].x,
+        y1: nodeMap[a].y,
+        x2: nodeMap[b].x,
+        y2: nodeMap[b].y,
+        stroke: "#283044",
+        "stroke-width": 2,
+        "stroke-dasharray": "4 3",
+      })
+    );
+  }
 
-    nodeSelection = nodeLayer
-      .selectAll("g")
-      .data(CIRCUIT_MODULES)
-      .enter()
-      .append("g")
-      .attr("transform", (d) => `translate(${d.x}, ${d.y})`);
+  const domBoxes = {};
+  const domSubs = {};
+  for (const mod of CIRCUIT_MODULES) {
+    const g = svgEl("g", { transform: `translate(${mod.x}, ${mod.y})` });
+    const col = roleColor(mod, socketStatus);
+    const rect = svgEl("rect", {
+      class: "circuit-box",
+      x: -66,
+      y: -24,
+      width: 132,
+      height: 48,
+      rx: 8,
+      fill: "#131722",
+      stroke: col,
+      "stroke-width": 2.2,
+    });
+    const title = svgEl("text", {
+      "text-anchor": "middle",
+      y: -3,
+      fill: "#f8fafc",
+      style: "font-size:12px;font-weight:bold;",
+    });
+    title.textContent = mod.label;
 
-    nodeSelection
-      .append("rect")
-      .attr("class", "circuit-box")
-      .attr("x", -66)
-      .attr("y", -24)
-      .attr("width", 132)
-      .attr("height", 48)
-      .attr("rx", 8)
-      .attr("fill", "#131722")
-      .attr("stroke", (d) => roleColor(d, socketStatus))
-      .attr("stroke-width", 2.2);
+    const sub = svgEl("text", {
+      class: "circuit-sub",
+      "text-anchor": "middle",
+      y: 14,
+      fill: col,
+      style: "font-size:10px;",
+    });
+    sub.textContent =
+      mod.role === "socket"
+        ? `${mod.layer} • ${socketStatus[mod.id] ? "WIRED" : "OPEN"}`
+        : `${mod.layer} • AI Plumbing`;
 
-    nodeSelection
-      .append("text")
-      .attr("text-anchor", "middle")
-      .attr("y", -3)
-      .attr("fill", "#f8fafc")
-      .style("font-size", "12px")
-      .style("font-weight", "bold")
-      .text((d) => d.label);
-
-    nodeSelection
-      .append("text")
-      .attr("class", "circuit-sub")
-      .attr("text-anchor", "middle")
-      .attr("y", 14)
-      .attr("fill", (d) => roleColor(d, socketStatus))
-      .style("font-size", "10px")
-      .text((d) =>
-        d.role === "socket"
-          ? `${d.layer} • ${socketStatus[d.id] ? "WIRED" : "OPEN"}`
-          : `${d.layer} • AI Plumbing`
-      );
+    g.append(rect, title, sub);
+    nodeLayer.appendChild(g);
+    domBoxes[mod.id] = rect;
+    domSubs[mod.id] = sub;
   }
 
   function updateSocketStatus(nextStatus) {
     Object.assign(socketStatus, nextStatus);
-    if (!nodeSelection) return;
-    nodeSelection.select(".circuit-box").attr("stroke", (d) => roleColor(d, socketStatus));
-    nodeSelection
-      .select(".circuit-sub")
-      .attr("fill", (d) => roleColor(d, socketStatus))
-      .text((d) =>
-        d.role === "socket"
-          ? `${d.layer} • ${socketStatus[d.id] ? "WIRED" : "OPEN"}`
-          : `${d.layer} • AI Plumbing`
-      );
+    for (const mod of CIRCUIT_MODULES) {
+      const col = roleColor(mod, socketStatus);
+      domBoxes[mod.id].setAttribute("stroke", col);
+      domSubs[mod.id].setAttribute("fill", col);
+      domSubs[mod.id].textContent =
+        mod.role === "socket"
+          ? `${mod.layer} • ${socketStatus[mod.id] ? "WIRED" : "OPEN"}`
+          : `${mod.layer} • AI Plumbing`;
+    }
   }
 
   function firePacket({ source, target, action, payload }) {
@@ -160,30 +163,38 @@ export function mountXrayCircuitBoard(containerEl, { socketStatus = {}, standalo
       logList.removeChild(logList.lastChild);
     }
 
-    if (!d3 || !packetLayer || !src || !dst) return;
+    if (!src || !dst) return;
 
-    nodeSelection
-      .filter((d) => d.id === source || d.id === target)
-      .select(".circuit-box")
-      .interrupt()
-      .attr("fill", "#1e293b")
-      .transition()
-      .duration(420)
-      .attr("fill", "#131722");
+    for (const id of [source, target]) {
+      const box = domBoxes[id];
+      if (!box) continue;
+      box.setAttribute("fill", "#1e293b");
+      setTimeout(() => box.setAttribute("fill", "#131722"), 360);
+    }
 
-    packetLayer
-      .append("circle")
-      .attr("cx", src.x)
-      .attr("cy", src.y)
-      .attr("r", 5)
-      .attr("fill", "#38bdf8")
-      .transition()
-      .duration(360)
-      .attr("cx", dst.x)
-      .attr("cy", dst.y)
-      .attr("r", 3)
-      .style("opacity", 0.2)
-      .remove();
+    const dot = svgEl("circle", { cx: src.x, cy: src.y, r: 5, fill: "#38bdf8" });
+    packetLayer.appendChild(dot);
+    if (d3) {
+      d3.select(dot)
+        .transition()
+        .duration(360)
+        .attr("cx", dst.x)
+        .attr("cy", dst.y)
+        .attr("r", 3)
+        .style("opacity", 0.2)
+        .remove();
+    } else if (dot.animate) {
+      const anim = dot.animate(
+        [
+          { transform: "translate(0px, 0px)", opacity: 1 },
+          { transform: `translate(${dst.x - src.x}px, ${dst.y - src.y}px)`, opacity: 0.2 },
+        ],
+        { duration: 360, easing: "ease-out" }
+      );
+      anim.onfinish = () => dot.remove();
+    } else {
+      setTimeout(() => dot.remove(), 360);
+    }
   }
 
   const unsubscribe = onTrace(firePacket);

@@ -104,6 +104,23 @@ Required Notice: Copyright (c) 2026 Professor-Sam-Sepi0l (https://github.com/Pro
     </div>
   </div>
 
+  <script>
+    if (window.location.protocol === "file:") {
+      document.getElementById("probe-output").textContent =
+        "⚠️ Opened via file:// — Browser security blocks ES module imports over file://.\n" +
+        "Run `npm run serve` in /home/alderson/GameDev/hebger and open:\n" +
+        "http://localhost:8000/circuit-lab.html";
+      document.getElementById("probe-output").style.color = "#fbbf24";
+    }
+    window.addEventListener("error", (ev) => {
+      const box = document.getElementById("probe-output");
+      if (box) {
+        box.textContent = `⚠️ JS Syntax/Load Error:\n${ev.message} (${ev.filename || ""}:${ev.lineno || ""})`;
+        box.style.color = "#f87171";
+      }
+    });
+  </script>
+
   <script type="module">
     import { el, stripNiqqud, normalizeRoot, checkRootMatch, checkHebrewMatch, checkTranslationMatch, shuffle } from "./src/utils.js";
     import { classifyEntryPattern, getPatternMeta, filterPatternExamples, buildRtlAssembly } from "./src/patterns.js";
@@ -128,34 +145,48 @@ Required Notice: Copyright (c) 2026 Professor-Sam-Sepi0l (https://github.com/Pro
       targetTranslation: "spoke; to speak",
     };
 
+    const probeErrors = [];
+    function safeProbe(label, fn) {
+      try {
+        return Boolean(fn());
+      } catch (err) {
+        probeErrors.push(`⚠️ Circuit ${label}: ${err.name}: ${err.message}`);
+        return false;
+      }
+    }
+
     function runLiveProbes() {
-      const c11 = stripNiqqud("דִּבֵּר") === "דבר";
-      const c12 = normalizeRoot("ה-ל-ך") === "הלכ";
-      const c13 = checkRootMatch("דבר", "ד-ב-ר") === true && checkRootMatch("", "ד-ב-ר") === false;
-      const c14 = checkHebrewMatch("דיבר", sampleEntry) === true && checkHebrewMatch("דבר", sampleEntry) === true;
-      const c15 = checkTranslationMatch("speak", "to speak (coll.)") === true;
-      const srcArr = [1, 2, 3, 4];
-      const shuf = shuffle(srcArr);
-      const c16 = Array.isArray(shuf) && shuf.length === 4 && srcArr.join(",") === "1,2,3,4";
+      const c11 = safeProbe("1.1", () => stripNiqqud("דִּבֵּר") === "דבר");
+      const c12 = safeProbe("1.2", () => normalizeRoot("ה-ל-ך") === "הלכ");
+      const c13 = safeProbe("1.3", () => checkRootMatch("דבר", "ד-ב-ר") === true && checkRootMatch("", "ד-ב-ר") === false);
+      const c14 = safeProbe("1.4", () => checkHebrewMatch("דיבר", sampleEntry) === true && checkHebrewMatch("דבר", sampleEntry) === true);
+      const c15 = safeProbe("1.5", () => checkTranslationMatch("speak", "to speak (coll.)") === true);
+      const c16 = safeProbe("1.6", () => {
+        const srcArr = [1, 2, 3, 4];
+        const shuf = shuffle(srcArr);
+        return Array.isArray(shuf) && shuf.length === 4 && srcArr.join(",") === "1,2,3,4";
+      });
       const utilsOk = c11 && c12 && c13 && c14 && c15 && c16;
 
-      const c21 = classifyEntryPattern({ pos: "verb", binyan: "huf'al", root: "פ-ע-ל" }) === "Huchtav";
-      const c22 = getPatternMeta("Hichtiv")?.hebrewTitle === "הִפְעִיל";
-      const c23 = filterPatternExamples([sampleEntry], "Kitev", { tense: "past" }).length === 1;
-      const c24 = buildRtlAssembly(sampleEntry).isCanonical === true;
+      const c21 = safeProbe("2.1", () => classifyEntryPattern({ pos: "verb", binyan: "huf'al", root: "פ-ע-ל" }) === "Huchtav");
+      const c22 = safeProbe("2.2", () => getPatternMeta("Hichtiv")?.hebrewTitle === "הִפְעִיל");
+      const c23 = safeProbe("2.3", () => filterPatternExamples([sampleEntry], "Kitev", { tense: "past" }).length === 1);
+      const c24 = safeProbe("2.4", () => buildRtlAssembly(sampleEntry).isCanonical === true);
       const patternsOk = c21 && c22 && c23 && c24;
 
-      const c31 = assignGate("כ-ת-ב", false) === "Gate כ-ת" && assignGate("טורניר", true) === LOANWORD_GATE_ID;
-      const c32 = getGateInfo("Gate כ-ת")?.cluster === "Inscription & Creation";
-      const c33 = assignCategory("Gate כ-ת") === "Inscription & Creation";
+      const c31 = safeProbe("3.1", () => assignGate("כ-ת-ב", false) === "Gate כ-ת" && assignGate("טורניר", true) === LOANWORD_GATE_ID);
+      const c32 = safeProbe("3.2", () => getGateInfo("Gate כ-ת")?.cluster === "Inscription & Creation");
+      const c33 = safeProbe("3.3", () => assignCategory("Gate כ-ת") === "Inscription & Creation");
       const gatesOk = c31 && c32 && c33;
 
-      const mockState = {
-        ...createGameState({ vocabData: [sampleEntry] }),
-        phase: "ROOT",
-        currentTarget: sampleEntry,
-      };
-      const stateOk = submitAnswer(mockState, "ד-ב-ר").accepted === true;
+      const stateOk = safeProbe("4.1", () => {
+        const mockState = {
+          ...createGameState({ vocabData: [sampleEntry] }),
+          phase: "ROOT",
+          currentTarget: sampleEntry,
+        };
+        return submitAnswer(mockState, "ד-ב-ר").accepted === true;
+      });
 
       return {
         utils: utilsOk,
@@ -207,19 +238,33 @@ Required Notice: Copyright (c) 2026 Professor-Sam-Sepi0l (https://github.com/Pro
       );
     }
 
+    if (probeErrors.length > 0) {
+      const box = document.getElementById("probe-output");
+      box.textContent = probeErrors.join("\n");
+      box.style.color = "#f87171";
+    }
+
     document.getElementById("btn-fire-probe").addEventListener("click", () => {
-      const val = document.getElementById("probe-input").value;
-      const hebOk = checkHebrewMatch(val, sampleEntry);
-      const rootOk = checkRootMatch(val, sampleEntry.root);
-      const gate = assignGate(sampleEntry.root, false);
-      const cat = assignCategory(gate);
-      const pat = classifyEntryPattern(sampleEntry);
-      document.getElementById("probe-output").textContent =
-        `Input: "${val}" against target דִּבֵּר (ד-ב-ר, Pi'el Past)\n` +
-        `• checkHebrewMatch: ${hebOk}\n` +
-        `• checkRootMatch:   ${rootOk}\n` +
-        `• classifyPattern:  ${pat}\n` +
-        `• assignGate:       ${gate} -> ${cat}`;
+      try {
+        const val = document.getElementById("probe-input").value;
+        const hebOk = checkHebrewMatch(val, sampleEntry);
+        const rootOk = checkRootMatch(val, sampleEntry.root);
+        const gate = assignGate(sampleEntry.root, false);
+        const cat = assignCategory(gate);
+        const pat = classifyEntryPattern(sampleEntry);
+        const box = document.getElementById("probe-output");
+        box.style.color = "#a7f3d0";
+        box.textContent =
+          `Input: "${val}" against target דִּבֵּר (ד-ב-ר, Pi'el Past)\n` +
+          `• checkHebrewMatch: ${hebOk}\n` +
+          `• checkRootMatch:   ${rootOk}\n` +
+          `• classifyPattern:  ${pat}\n` +
+          `• assignGate:       ${gate} -> ${cat}`;
+      } catch (err) {
+        const box = document.getElementById("probe-output");
+        box.style.color = "#f87171";
+        box.textContent = `⚠️ Runtime error while firing probe:\n${err.name}: ${err.message}`;
+      }
     });
   </script>
 </body>

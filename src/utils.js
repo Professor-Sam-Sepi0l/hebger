@@ -31,7 +31,7 @@ export function stripNiqqud(text) {
   // TODO [SOCKET 1.1]: Replace the line below with your Regex Normalizer Pipe
   return String(text ?? "").replace(/[\u0591-\u05C7]/g, "");
 
-  }
+}
 
 
 /**
@@ -51,9 +51,9 @@ export function normalizeRoot(text) {
   const plain = stripNiqqud(text);
   let result = "";
 
-  for (const ch of plain){
+  for (const ch of plain) {
     const mapped = SOFIT_MAP[ch] || ch;
-    if (mapped >= "א" && mapped <= "ת" ){
+    if (mapped >= "א" && mapped <= "ת") {
       result += mapped;
     }
   }
@@ -77,11 +77,16 @@ export function checkRootMatch(userInput, targetRoot) {
   const b = normalizeRoot(targetRoot);
 
   const valid = a.length > 0 && a === b;
-  emitTrace("utils", "state", "checkRootMatch", {userInput, targetRoot, valid});
+  emitTrace("utils", "state", "checkRootMatch", { userInput, targetRoot, valid });
   return valid;
 }
 
 /**
+ * 
+  Your goal: Return true if userInput matches either the phonetic translit or any of the Hebrew
+  spellings (hebrewPlain, hebrewNiqqud, or anything inside acceptedPlain) after stripping vowel marks,
+  quotes, extra spaces, and case—and false otherwise.
+
  * CIRCUIT 4: checkHebrewMatch(userInput, entry)
  * [Visual Pipeline]:
  *   userInput ──▶ trim + toLowerCase ──▶ matches entry.translit? ──▶ true
@@ -98,7 +103,24 @@ export function checkRootMatch(userInput, targetRoot) {
  */
 export function checkHebrewMatch(userInput, entry) {
   // TODO [SOCKET 1.4]: Wire checkHebrewMatch (handles both Ktiv Maleh "דיבר" & Ktiv Chaser "דבר"!)
-  return false;
+  // sanitises input by adding trim, lowercase, etc...
+  if (!entry) return false;
+  const clean = (s) => stripNiqqud(s).trim().toLowerCase().replace(/['"׳״]/g, "");
+  const uI = clean(userInput);
+  if (!uI) return false;
+  const candidates = new Set();
+  candidates.add(clean(entry.hebrewPlain));
+  candidates.add(clean(entry.hebrewNiqqud));
+  candidates.add(clean(entry.translit));
+
+  for (const item of entry.acceptedPlain ?? []) {
+    candidates.add(clean(item));
+  }
+  candidates.delete("");
+  const ok = candidates.has(uI);
+  emitTrace("utils", "state", "checkHebrewMatch", { userInput, ok });
+  return ok;
+
 }
 
 /**
@@ -117,7 +139,20 @@ export function checkHebrewMatch(userInput, entry) {
  */
 export function checkTranslationMatch(userInput, targetGloss) {
   // TODO [SOCKET 1.5]: Wire forgiving English gloss matcher
-  return false;
+  const clean = (s) => stripNiqqud(s).toLowerCase().replace(/\([^)]*\)/g, "").replace(/\[[^\]]*\]/g, " ").replace(/[.!?'"`]/g, " ").replace(/\s+/g, " ").trim();
+  const stripPrfxs = (s) => s.replace(/^(?:to|an|a|the)\s+/i, "").trim();
+  const uI = clean(userInput);
+  const bareuI = stripPrfxs(uI);
+  const parts = String(targetGloss ?? "").split(/[,;/]/);
+  const candidates = new Set();
+  for (const part of parts){
+    candidates.add(stripPrfxs(part));
+    candidates.add(clean(part))
+
+  }
+  if (candidates.has)
+
+
 }
 
 /**
