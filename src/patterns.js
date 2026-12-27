@@ -296,9 +296,23 @@ for (const pat of PATTERN_CATALOG) {
  */
 export function classifyEntryPattern(entry) {
   // TODO [SOCKET 2.1]: Wire Lookup Dispatch Table routing verbs -> BINYAN_KEY_TO_ID and nouns -> MISHKAL_KEY_TO_ID
-  return "Pele";
+  if (!entry) return "Pele";
+  if (entry.pos === "verb" && entry.binyan){
+    const id = BINYAN_KEY_TO_ID[String(entry.binyan).toLowerCase()] ?? "Katav";
+    emitTrace("patterns", "dataAdapter", "classifyEntryPattern", { id });
+    return id;
+  }
+  const mk = String(entry.mishkal ?? "").toLowerCase();
+  if (mk && MISHKAL_KEY_TO_ID[mk]){
+    const id = MISHKAL_KEY_TO_ID[String(entry.mishkal).toLowerCase()] ?? "Pele";
+    emitTrace("patterns", "dataAdapter", "classifyEntryPattern", { id });
+    return id;
+    }
+  const id = (entry.isLoanword || !String(entry.root ?? "").includes("-") ? "Stem" : "Pele"); 
+  emitTrace("patterns", "dataAdapter", "classifyEntryPattern", { id });
+  return id;
+  
 }
-
 /**
  * CIRCUIT 2.2: getPatternMeta(patternId)
  * [Visual Pipeline]:  patternId ──▶ PATTERN_BY_ID[patternId] ?? PATTERN_BY_ID.Pele
@@ -306,7 +320,7 @@ export function classifyEntryPattern(entry) {
  */
 export function getPatternMeta(patternId) {
   // TODO [SOCKET 2.2]: Return matching pattern object with Pele fallback
-  return PATTERN_BY_ID.Pele;
+  return PATTERN_BY_ID[patternId] ?? PATTERN_BY_ID.Pele;
 }
 
 /**
@@ -327,7 +341,33 @@ export function getPatternMeta(patternId) {
  */
 export function filterPatternExamples(entries, patternId, options = {}) {
   // TODO [SOCKET 2.3]: Wire Cheat Sheet 2.0 Tense-Aware Filter-Dedupe-Slice Pipeline
-  return [];
+  const meta = getPatternMeta(patternId);
+  const tense = options.tense ?? "present";
+  const limit = options.limit ?? 30;
+  const coreOnly = options.coreOnly ?? false;
+
+  const matched = (entries ?? []).filter((e) => { 
+    if (e.basePattern !== patternId) return false;
+    if (coreOnly && !e.isCoreForm) return false;
+    if (meta.kind === "binyan" && tense !== e.tense) return false;
+    return true;
+   });
+   matched.sort((a, b) => Number(Boolean(b.isCoreForm)) - 
+   Number(Boolean(a.isCoreForm)));
+
+   const seen = new Set();
+   const unique = [];
+
+   for (const item of matched){
+    const key = `${item.hebrewNiqqud}|${item.hebrewPlain}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(item);
+    if (unique.length >= limit) break;
+
+   }
+   emitTrace("patterns", "ui", "filterPatternExamples", { patternId, tense, count: unique.length});
+   return unique;
 }
 
 /**
@@ -345,6 +385,18 @@ export function filterPatternExamples(entries, patternId, options = {}) {
  */
 export function buildRtlAssembly(entry) {
   // TODO [SOCKET 2.4]: Wire Pure Hebrew RTL Kinetic Assembly builder
+ 
+ const patternId = entry?.basePattern || classifyEntryPattern(entry);
+ const meta = getPatternMeta(patternId); 
+ 
+ const radicals =  String(entry?.root ?? "").includes("-") && !entry?.isLoanword ? String(entry.root).split("-").map((s) => s.trim()).filter(Boolean) : [];
+ 
+ const tmplKey = meta.kind === "binyan" ? entry?.tense || "present" : "default";
+ const templArr = meta.rtlTemplates?.[tmplKey] ?? null;
+
+ 
+ 
+ 
   return {
     dir: "rtl",
     isCanonical: false,
