@@ -103,7 +103,6 @@ export function checkRootMatch(userInput, targetRoot) {
  */
 export function checkHebrewMatch(userInput, entry) {
   // TODO [SOCKET 1.4]: Wire checkHebrewMatch (handles both Ktiv Maleh "דיבר" & Ktiv Chaser "דבר"!)
-  // sanitises input by adding trim, lowercase, etc...
   if (!entry) return false;
   const clean = (s) => stripNiqqud(s).trim().toLowerCase().replace(/['"׳״]/g, "");
   const uI = clean(userInput);
@@ -112,15 +111,14 @@ export function checkHebrewMatch(userInput, entry) {
   candidates.add(clean(entry.hebrewPlain));
   candidates.add(clean(entry.hebrewNiqqud));
   candidates.add(clean(entry.translit));
-
-  for (const item of entry.acceptedPlain ?? []) {
+  for (const item of entry.acceptedPlain ?? []){
     candidates.add(clean(item));
   }
   candidates.delete("");
   const ok = candidates.has(uI);
   emitTrace("utils", "state", "checkHebrewMatch", { userInput, ok });
   return ok;
-
+ 
 }
 
 /**
@@ -138,20 +136,26 @@ export function checkHebrewMatch(userInput, entry) {
  * - Clean `userInput` the same way; return `true` if `userInput` is non-empty and matches the `Set`!
  */
 export function checkTranslationMatch(userInput, targetGloss) {
-  // TODO [SOCKET 1.5]: Wire forgiving English gloss matcher
-  const clean = (s) => stripNiqqud(s).toLowerCase().replace(/\([^)]*\)/g, "").replace(/\[[^\]]*\]/g, " ").replace(/[.!?'"`]/g, " ").replace(/\s+/g, " ").trim();
+  const clean = (s) => stripNiqqud(s).toLowerCase().replace(/\([^)]*\)/g,"").replace(/\[[^\]]*\]/g, " ").replace(/[.!?'"`]/g, "").replace(/\s+/g, " ").trim();
   const stripPrfxs = (s) => s.replace(/^(?:to|an|a|the)\s+/i, "").trim();
   const uI = clean(userInput);
+  if (!uI) return false;
   const bareuI = stripPrfxs(uI);
   const parts = String(targetGloss ?? "").split(/[,;/]/);
   const candidates = new Set();
-  for (const part of parts){
-    candidates.add(stripPrfxs(part));
-    candidates.add(clean(part))
-
+ 
+  for (const part of parts) {
+    const c = clean(part);
+    candidates.add(c);
+    candidates.add(stripPrfxs(c));
   }
-  if (candidates.has)
+  candidates.delete("");
+  const ok = candidates.has(uI) || bareuI.length > 0 && candidates.has(bareuI);
+  emitTrace("utils", "state", "checkTranslationMatch", { userInput, ok});
+  return ok;
+  
 
+    
 
 }
 
@@ -168,7 +172,13 @@ export function checkTranslationMatch(userInput, targetGloss) {
  */
 export function shuffle(array) {
   // TODO [SOCKET 1.6]: Wire pure Fisher-Yates shuffle
-  return [];
+  const r_arr = [...(array ?? [])];
+
+  for (let i = r_arr.length - 1; i > 0; i-- ){
+    const j = Math.floor(Math.random() * (i + 1));
+    [r_arr[i], r_arr[j]] = [r_arr[j], r_arr[i]]; 
+  }
+  return r_arr;
 }
 
 /**
