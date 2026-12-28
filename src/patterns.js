@@ -394,15 +394,49 @@ export function buildRtlAssembly(entry) {
  const tmplKey = meta.kind === "binyan" ? entry?.tense || "present" : "default";
  const templArr = meta.rtlTemplates?.[tmplKey] ?? null;
 
- 
- 
+ const isCanonical = Boolean(entry?.isCoreForm) && radicals.length === 3 && Array.isArray(templArr);
+ const tokens = [];
+
+ if (isCanonical){
+  for (const tok of templArr){
+    if (tok === "{0}" || tok === "{1}" || tok === "{2}"){
+      const idx = Number(tok[1]);
+      tokens.push({
+        kind: "slot",
+        slotIndex: idx,
+        placeholder: PE_AYIN_LAMED[idx],
+        radical: radicals[idx] 
+      }); 
+    }
+    else {
+      tokens.push({
+        kind: "affix",
+        text: tok
+      });
+    }
+    
+  }
+}
+ else {
+  const loanWord = radicals.length > 0 ? radicals : ["", "", ""]; 
+  for (let i = 0; i < loanWord.length; i++){
+    tokens.push({
+      kind: "slot",
+      slotIndex: i,
+      placeholder: "_",
+      radical: loanWord[i]
+    });
+  }
+}
+const finalHebrew =  entry?.hebrewNiqqud || entry?.hebrewPlain || entry?.targetHebrew || ""; 
+emitTrace("patterns", "ui", "buildRtlAssembly", { patternId, isCanonical });
  
   return {
     dir: "rtl",
-    isCanonical: false,
-    patternId: "Pele",
-    radicals: [],
-    tokens: [],
-    finalHebrew: "",
+    isCanonical: isCanonical,
+    patternId: patternId,
+    radicals: radicals,
+    tokens: tokens,
+    finalHebrew: finalHebrew,
   };
 }
