@@ -174,9 +174,9 @@ Required Notice: Copyright (c) 2026 Professor-Sam-Sepi0l (https://github.com/Pro
       const c24 = safeProbe("2.4", () => buildRtlAssembly(sampleEntry).isCanonical === true);
       const patternsOk = c21 && c22 && c23 && c24;
 
-      const c31 = safeProbe("3.1", () => assignGate("כ-ת-ב", false) === "Gate כ-ת" && assignGate("טורניר", true) === LOANWORD_GATE_ID);
-      const c32 = safeProbe("3.2", () => getGateInfo("Gate כ-ת")?.cluster === "Inscription & Creation");
-      const c33 = safeProbe("3.3", () => assignCategory("Gate כ-ת") === "Inscription & Creation");
+      const c31 = safeProbe("3.1", () => assignGate("פ-ר-ד", false) === "Gate פ-ר" && assignGate("טורניר", true) === LOANWORD_GATE_ID);
+      const c32 = safeProbe("3.2", () => getGateInfo("Gate פ-ר")?.cluster === "Cutting & Splitting" && getGateInfo("Gate כ-ת")?.cluster === "Palatal Gates (ג·י·כ·ק)");
+      const c33 = safeProbe("3.3", () => assignCategory("Gate פ-ר") === "Cutting & Splitting" && assignCategory("Gate כ-ת") === "Palatal Gates (ג·י·כ·ק)");
       const gatesOk = c31 && c32 && c33;
 
       const stateOk = safeProbe("4.1", () => {

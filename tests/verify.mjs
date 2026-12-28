@@ -28,6 +28,7 @@ import {
 } from "../src/patterns.js";
 import {
   BIRADICAL_GATES,
+  LETTER_TO_MOUTH_ZONE,
   LOANWORD_GATE_ID,
   assignGate,
   getGateInfo,
@@ -159,16 +160,24 @@ test("SOCKET 2.3 & 2.4: filterPatternExamples & buildRtlAssembly produce RTL Heb
 // ============================================================================
 // 3. SOCKET #3 — src/gates.js
 // ============================================================================
-test("SOCKET 3.1–3.3: assignGate, getGateInfo, and assignCategory isolate loanwords & map Bi-Radical Gates", () => {
-  assert.ok(Object.keys(BIRADICAL_GATES).length >= 30);
-  assert.equal(assignGate("כ-ת-ב", false), "Gate כ-ת");
+test("SOCKET 3.1–3.3: assignGate, getGateInfo, and assignCategory map Action Etymons, all 22 Mouth-Zone letters, & Loanwords", () => {
+  assert.equal(Object.keys(BIRADICAL_GATES).length, 16);
+  assert.equal(Object.keys(LETTER_TO_MOUTH_ZONE).length, 22, "All 22 Hebrew letters must map to a Sefer Yetzirah mouth zone");
+  assert.equal(assignGate("פ-ר-ד", false), "Gate פ-ר");
   assert.equal(assignGate("ד-מ-י-ן", false), "Gate ד-מ", "4-letter roots map cleanly to their initial bi-radical gate");
   assert.equal(assignGate("טורניר", true), LOANWORD_GATE_ID);
   assert.equal(assignGate("-", false), LOANWORD_GATE_ID);
 
-  const info = getGateInfo("Gate כ-ת");
-  assert.equal(info.cluster, "Inscription & Creation");
-  assert.ok(info.coreMeaning.length > 10);
+  const actionInfo = getGateInfo("Gate פ-ר");
+  assert.equal(actionInfo.cluster, "Cutting & Splitting");
+  assert.ok(actionInfo.coreMeaning.length > 10);
+
+  const mouthInfo = getGateInfo("Gate כ-ת");
+  assert.equal(mouthInfo.cluster, "Palatal Gates (ג·י·כ·ק)");
+  assert.ok(mouthInfo.coreMeaning.length > 10);
+
+  assert.equal(assignCategory("Gate פ-ר"), "Cutting & Splitting");
+  assert.equal(assignCategory("Gate כ-ת"), "Palatal Gates (ג·י·כ·ק)");
   assert.equal(assignCategory(LOANWORD_GATE_ID), "Loanwords & Stems");
 });
 
