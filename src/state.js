@@ -74,14 +74,22 @@ export function buildRoundMatrix(state) {
 
   const roundWords = [];
   const usedRoots = new Set();
+  const usedGates = new Set();
 
   for (const patId of safePatterns) {
-    const candidates = selectionPool.filter((v) => v.basePattern === patId && !usedRoots.has(v.root));
+    // Prefer distinct bi-radical gates per round to prevent look-alike root interference (e.g. ש-מ-ר vs ש-מ-ע)
+    let candidates = selectionPool.filter(
+      (v) => v.basePattern === patId && !usedRoots.has(v.root) && !usedGates.has(v.gateId)
+    );
+    if (candidates.length === 0) {
+      candidates = selectionPool.filter((v) => v.basePattern === patId && !usedRoots.has(v.root));
+    }
     if (candidates.length > 0) {
       const shuffled = shuffle(candidates);
       const chosen = shuffled.length > 0 ? shuffled[0] : candidates[0];
       roundWords.push(chosen);
       usedRoots.add(chosen.root);
+      usedGates.add(chosen.gateId);
     }
   }
 
@@ -242,7 +250,15 @@ export function transitionToAssembly(state) {
  *     - `"DECONSTRUCT_TRANS"`: `checkTranslationMatch(rawInput, target.targetTranslation)` -> `transitionToAssembly(state)`, `beepLevel: 4`
  */
 export function submitAnswer(state, rawInput) {
-  // TODO [SOCKET 4.1]: Wire Pure FSM Answer-Grading Reducer
+  // TODO [SOCKET 4.1]: Wir e Pure FSM Answer-Grading Reducer
+  const { defDrill, transDrill} = state.settings;
+  if (!state.currentTarget || state.isPaused) return {
+    state: state, 
+    accepted: false,
+    beepLevel: 0
+  };
+  const target = state.currentTarget;
+  
   return { state, accepted: false, beepLevel: 0 };
 }
 
