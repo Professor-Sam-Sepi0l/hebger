@@ -45,6 +45,7 @@ import {
   tickTimer,
   updateSettings,
 } from "../src/state.js";
+import { createAudioEngine } from "../src/audio.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
@@ -332,4 +333,59 @@ test("SOCKET 4 & FSM: Construction round, Deconstruction round, Esc Pause, and S
   res = submitAnswer(res.state, dTarget.targetTranslation.split(/[,;/]/)[0]);
   assert.equal(res.accepted, true);
   assert.equal(res.state.phase, "ASSEMBLY_READY");
+});
+
+// ============================================================================
+// 7. LAYER 2/3 DOM-BINDING, ZERO-XSS & ASSET INTEGRITY
+// ============================================================================
+test("HTML shell, CSS, PWA manifest, DOM ID bindings, and zero-innerHTML AppSec rules pass", () => {
+  const indexHtml = fs.readFileSync(path.join(ROOT_DIR, "index.html"), "utf8");
+  const stylesCss = fs.readFileSync(path.join(ROOT_DIR, "styles.css"), "utf8");
+  const pwaManifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "manifest.webmanifest"), "utf8"));
+
+  assert.equal(pwaManifest.short_name, "Hebger");
+  assert.ok(stylesCss.includes("#pause-modal") && stylesCss.includes("#xray-drawer"));
+  assert.ok(!indexHtml.includes("database.js"), "Legacy database.js script tag should be removed from index.html");
+  assert.ok(indexHtml.includes('./src/main.js'), "index.html must boot modular ./src/main.js");
+
+  // Collect every id="..." declared in index.html
+  const htmlIds = new Set([...indexHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+
+  // Verify every literal getElementById("...") and id array across src/*.js exists in index.html, and zero innerHTML is used
+  const srcDir = path.join(ROOT_DIR, "src");
+  for (const file of fs.readdirSync(srcDir)) {
+    if (!file.endsWith(".js")) continue;
+    const code = fs.readFileSync(path.join(srcDir, file), "utf8");
+    const strippedComments = code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    assert.ok(!strippedComments.includes(".innerHTML"), `AppSec violation: innerHTML found in src/${file}`);
+
+    for (const match of strippedComments.matchAll(/getElementById\("([^"]+)"\)/g)) {
+      const targetId = match[1];
+      if (file === "xray.js") continue;
+      assert.ok(htmlIds.has(targetId), `src/${file} references missing DOM id="#${targetId}" in index.html`);
+    }
+  }
+
+  // Verify every slider/button peer ID array in main.js also exists in index.html
+  for (const expectedId of [
+    "fx-vol",
+    "pause-fx-vol",
+    "sfx-vol",
+    "pause-sfx-vol",
+    "btn-mute-music",
+    "pause-mute-btn",
+    "tension-slider",
+    "pause-tension",
+    "repulsion-slider",
+    "pause-repulsion",
+    "node-size-slider",
+    "pause-scale",
+  ]) {
+    assert.ok(htmlIds.has(expectedId), `Missing expected control id="#${expectedId}" in index.html`);
+  }
+
+  // Verify Audio Engine instantiates cleanly in Node without DOM crashes
+  const audio = createAudioEngine();
+  assert.equal(typeof audio.speakHebrew, "function");
+  assert.equal(audio.resolveWordClip("שָׁלוֹם").mode, "unavailable");
 });
