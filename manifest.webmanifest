@@ -1,0 +1,10 @@
+{
+  "name": "Hebger — Hebrew Semantic Engine",
+  "short_name": "Hebger",
+  "description": "Interactive Hebrew root-pattern (Shoresh + Binyan/Mishkal) compilation game and D3.js semantic network.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0a0a0c",
+  "theme_color": "#f59e0b",
+  "orientation": "any"
+}
