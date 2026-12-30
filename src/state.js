@@ -248,9 +248,9 @@ export function transitionToAssembly(state) {
  *     - `"DECONSTRUCT_ROOT"`: `checkRootMatch(rawInput, target.root)` -> `"DECONSTRUCT_PATTERN"`, `beepLevel: 1`
  *     - `"DECONSTRUCT_PATTERN"`: `String(rawInput ?? "").trim() === target.patternMeaning` -> `"DECONSTRUCT_TRANS"`, `beepLevel: 2`
  *     - `"DECONSTRUCT_TRANS"`: `checkTranslationMatch(rawInput, target.targetTranslation)` -> `transitionToAssembly(state)`, `beepLevel: 4`
- */
+*/
 export function submitAnswer(state, rawInput) {
-  // TODO [SOCKET 4.1]: Wir e Pure FSM Answer-Grading Reducer
+  // TODO [SOCKET 4.1]: Wire Pure FSM Answer-Grading Reducer
   const { defDrill, transDrill} = state.settings;
   if (!state.currentTarget || state.isPaused) return {
     state: state, 
@@ -258,7 +258,48 @@ export function submitAnswer(state, rawInput) {
     beepLevel: 0
   };
   const target = state.currentTarget;
+  const fail = () => ({ state: { ...state, lastEvent: "ANSWER_ERROR" }, accepted: false, beepLevel: 0 });
+  const success = (nextPhase, beep) => ({
+    state: { ...state, phase: nextPhase, lastEvent: "STEP_SUCCESS" },
+    accepted: true,
+    beepLevel: beep,
+  });  
+  const finish = (beep) => ({ state: transitionToAssembly(state), accepted: true, beepLevel: beep });
   
+  if (state.phase === "ROOT") {
+    if (!checkRootMatch(rawInput, target.root)) return fail();
+    return success("WORD", 1);
+  }
+  if (state.phase === "WORD") {
+    if (!checkHebrewMatch(rawInput, target)) return fail();
+    if (defDrill) return success("DEF", 2);
+    if (transDrill) return success("TRANS", 2);
+    return finish(2);
+  }
+  if (state.phase === "DEF") {
+    if (String(rawInput ?? "").trim() !== target.patternMeaning) return fail();
+    if (transDrill) return success("TRANS", 3);
+    return finish(3);
+  }
+  if (state.phase === "TRANS") {
+    if (!checkTranslationMatch(rawInput, target.targetTranslation)) return fail();
+    return finish(4);
+  }
+
+  // Deconstruction transitions
+  if (state.phase === "DECONSTRUCT_ROOT") {
+    if (!checkRootMatch(rawInput, target.root)) return fail();
+    return success("DECONSTRUCT_PATTERN", 1);
+  }
+  if (state.phase === "DECONSTRUCT_PATTERN") {
+    if (String(rawInput ?? "").trim() !== target.patternMeaning) return fail();
+    return success("DECONSTRUCT_TRANS", 2);
+  }
+  if (state.phase === "DECONSTRUCT_TRANS") {
+    if (!checkTranslationMatch(rawInput, target.targetTranslation)) return fail();
+    return finish(4);
+  }
+
   return { state, accepted: false, beepLevel: 0 };
 }
 
