@@ -17,7 +17,6 @@ Instead of memorising isolated flashcards, **Hebger** treats Hebrew morphology l
 - **Pure Hebrew RTL Kinetic Assembly:** Right-to-left (`פ ← ע ← ל`) morphological stage showing root consonants locking into Binyan & Mishkal skeletons.
 - **Cheat Sheet 2.0 (`Space` / `📖 Patterns`):** Live **Present / Past / Future / Infinitive** verb tense tabs, `עברית ↔ Translit` script toggle, inline 🔊 word audio, and round pattern filtering.
 - **Universal Byte-Sliced Hebrew Audio + Synth:** `2,400` frame-aligned neural Hebrew MP3 clips across 22 letter byte-packs (`audio/pack_01..22.mp3`) decoded on demand via WebAudio (`<1 MB` RAM, works identically across Linux, Windows, macOS, and mobile without OS voice packs), with verified browser `he-IL` TTS fallback.
-- **Live Runtime Code X-Ray (`` ` `` Backtick / `🔬 X-Ray`):** Toggleable D3 circuit-board overlay visualising live trace packets firing across the 4-layer ES module graph during gameplay.
 
 ---
 
@@ -30,7 +29,6 @@ Instead of memorising isolated flashcards, **Hebger** treats Hebrew morphology l
 | `Space` / `📖 Patterns` | Toggle Cheat Sheet 2.0 / advance RTL Kinetic Assembly & Flashcards |
 | `Tab` / `🕸️ Lexicon` | Open / close persistent Master Lexicon Network |
 | `Esc` / `⏸ Menu` | Pause timer (non-destructive), view How-to-Play guide, & adjust audio/scope/physics |
-| `` ` `` / `🔬 X-Ray` | Toggle live 4-layer module X-Ray HUD |
 | **Tap or Hold Node** | Inspect Phono-Semantic Gate, Shoresh, or Word metadata & play pronunciation |
 | **Double-Click Node** | Expand / collapse child branches |
 
@@ -47,7 +45,7 @@ npm test          # Runs the 12-suite automated Node verification check
 npm run serve     # Serves on http://localhost:8000
 ```
 
-Then open `http://localhost:8000` (or `http://localhost:8000/circuit-lab.html` for the standalone module circuit bench).
+Then open `http://localhost:8000` (append `?dev=1` to unlock the `` ` `` live module X-Ray HUD, or open `http://localhost:8000/circuit-lab.html` for the standalone circuit bench).
 
 ---
 

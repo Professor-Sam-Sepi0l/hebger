@@ -59,13 +59,21 @@ async function bootHebger() {
     onInspectNode: (node) => ui.showNodeInfo(node),
   });
 
+  const urlParams = new URLSearchParams(window.location.search);
+  const isDevMode = urlParams.get("dev") === "1" || urlParams.get("xray") === "1";
   const xrayDrawer = document.getElementById("xray-drawer");
-  mountXrayCircuitBoard(document.getElementById("xray-drawer-mount"), {
-    socketStatus: { utils: true, patterns: true, gates: true, state: true },
-    standalone: false,
-  });
+  const xrayBtn = document.getElementById("btn-open-xray");
+
+  if (isDevMode) {
+    xrayBtn.style.display = "";
+    mountXrayCircuitBoard(document.getElementById("xray-drawer-mount"), {
+      socketStatus: { utils: true, patterns: true, gates: true, state: true },
+      standalone: false,
+    });
+  }
 
   function toggleXrayDrawer(force = null) {
+    if (!isDevMode) return;
     const isOpen = xrayDrawer.style.display === "block";
     const next = typeof force === "boolean" ? force : !isOpen;
     xrayDrawer.style.display = next ? "block" : "none";
@@ -302,7 +310,7 @@ async function bootHebger() {
   });
   document.getElementById("btn-open-lexicon").addEventListener("click", () => toggleMasterLexicon());
   document.getElementById("btn-close-mastergraph").addEventListener("click", () => toggleMasterLexicon(false));
-  document.getElementById("btn-open-xray").addEventListener("click", () => toggleXrayDrawer());
+  xrayBtn.addEventListener("click", () => toggleXrayDrawer());
   document.getElementById("btn-close-xray").addEventListener("click", () => toggleXrayDrawer(false));
   document.getElementById("btn-open-pause").addEventListener("click", () => handlePauseToggle());
   document.getElementById("btn-resume-game").addEventListener("click", () => handlePauseToggle(false));
@@ -408,7 +416,7 @@ async function bootHebger() {
 
   // --- GLOBAL KEYBOARD ROUTER ---
   document.addEventListener("keydown", (e) => {
-    if (e.key === "`") {
+    if (isDevMode && e.key === "`") {
       const tag = document.activeElement?.tagName;
       if (tag !== "INPUT" && tag !== "TEXTAREA") {
         e.preventDefault();
