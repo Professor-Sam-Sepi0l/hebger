@@ -99,6 +99,62 @@ select.boot-select:focus {
   border-color: #f59e0b;
 }
 
+.scope-pill-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  max-width: 580px;
+}
+
+.scope-pill-strip.compact {
+  justify-content: flex-start;
+  gap: 5px;
+}
+
+.scope-sep {
+  color: #4b5563;
+  padding: 0 2px;
+  font-weight: 700;
+}
+
+.scope-pill {
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  border-radius: 999px;
+  background: #121217;
+  color: #6b7280;
+  border: 1px solid #262630;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.scope-pill:hover {
+  border-color: #4b5563;
+  color: #d1d5db;
+}
+
+.scope-pill.active {
+  background: rgba(245, 158, 11, 0.13);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.scope-pill.gender.active {
+  background: rgba(168, 85, 247, 0.15);
+  color: #d8b4fe;
+  border-color: rgba(168, 85, 247, 0.55);
+}
+
+.scope-pill.person.active {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
 .boot-actions {
   display: flex;
   gap: 12px;

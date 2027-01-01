@@ -12,6 +12,7 @@ import {
   advanceRoundModal,
   createGameState,
   getCurrentStepHint,
+  getFilteredPool,
   revealCurrentStep,
   startNewSession,
   startRootDojoSession,
@@ -94,9 +95,16 @@ async function bootHebger() {
     saved,
   });
 
+  function refreshBootStatus() {
+    if (!state.vocabData.length) return;
+    const activeCount = getFilteredPool(state).length;
+    const totalRoots = Object.keys(state.rootDictionary.all).length;
+    ui.setBootStatus(`${activeCount} matching forms · ${totalRoots} roots`);
+  }
+
   ui.populateBootModes(compiled.availableCategories, rootedCount);
   ui.syncSettingsControls(state.settings, state.masteredRoots.length);
-  ui.setBootStatus(`${compiled.vocabData.length} words · ${Object.keys(compiled.rootDictionary.all).length} roots`);
+  refreshBootStatus();
 
   function persistState() {
     saveMasterLexicon(state.masterLexicon);
@@ -253,12 +261,30 @@ async function bootHebger() {
     state = updateSettings(state, patch, opts);
     ui.syncSettingsControls(state.settings, state.masteredRoots.length);
     saveSettings(state.settings);
+    refreshBootStatus();
     if (state.phase !== "BOOT" && state.phase !== "ROUND_MODAL") {
       ui.renderPrompt(state);
     }
   }
 
   // --- BOOT & SESSION LAUNCHERS ---
+  ui.dom.modeSelect.addEventListener("change", (e) => {
+    state = { ...state, selectedCategory: e.target.value || "ALL" };
+    refreshBootStatus();
+  });
+  ui.dom.bootConjSelect.addEventListener("change", (e) => {
+    applySettingsPatch({ conjugationMode: e.target.value });
+  });
+  for (const pill of document.querySelectorAll(".scope-pill[data-scope-key]")) {
+    pill.addEventListener("click", () => {
+      const key = pill.dataset.scopeKey;
+      if (state.phase !== "BOOT" && state.sessionMode === "COMPILE") {
+        graph.resetBoard();
+      }
+      applySettingsPatch({ [key]: !state.settings[key] });
+    });
+  }
+
   document.getElementById("boot-btn").addEventListener("click", () => launchCompileSession());
   document.getElementById("boot-dojo-btn").addEventListener("click", () => launchDojoSession());
   document.getElementById("btn-open-dojo").addEventListener("click", () => launchDojoSession());

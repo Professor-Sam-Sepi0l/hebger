@@ -38,6 +38,8 @@ import { compileLexiconPayload } from "../src/dataAdapter.js";
 import { loadSavedState, saveMasterLexicon, saveSettings, clearAllSavedData } from "../src/storage.js";
 import {
   createGameState,
+  getFilteredPool,
+  matchesScopeFilter,
   startNewSession,
   startRootDojoSession,
   getCurrentStepHint,
@@ -361,6 +363,46 @@ test("SOCKET 4 & FSM: Construction round, Deconstruction round, Esc Pause, and S
   }
   assert.equal(dojo.phase, "ROUND_MODAL");
   assert.equal(dojo.masteredRoots.length, 2);
+
+  // Test granular grammar & gender scope toggles (Present / Past / Future / Infinitive / Mishkalim / Masc / Female / Extended)
+  const femFutureOnly = updateSettings(state, {
+    scopePresent: false,
+    scopePast: false,
+    scopeFuture: true,
+    scopeInfinitive: false,
+    scopeMishkalim: false,
+    scopeMasc: false,
+    scopeFem: true,
+    scopeExtended: false,
+  });
+  const femFuturePool = getFilteredPool(femFutureOnly);
+  assert.ok(femFuturePool.length > 100, `Expected >100 feminine future singular verbs, got ${femFuturePool.length}`);
+  assert.ok(
+    femFuturePool.every((w) => w.pos === "verb" && w.tense === "future" && w.personGender === "3fs"),
+    "Female Future (base singular) scope must strictly yield 3fs future verbs"
+  );
+
+  const femPresentExt = updateSettings(state, {
+    scopePresent: true,
+    scopePast: false,
+    scopeFuture: false,
+    scopeInfinitive: false,
+    scopeMishkalim: false,
+    scopeMasc: false,
+    scopeFem: true,
+    scopeExtended: true,
+  });
+  const femPresentPool = getFilteredPool(femPresentExt);
+  assert.ok(femPresentPool.some((w) => w.personGender === "f.sg") && femPresentPool.some((w) => w.personGender === "f.pl"));
+  assert.ok(femPresentPool.every((w) => w.pos === "verb" && w.tense === "present" && !["m.sg", "m.pl"].includes(w.personGender)));
+
+  // Guardrail: unchecking the last active gender automatically flips the sibling gender ON
+  const guardGender = updateSettings(
+    updateSettings(state, { scopeMasc: true, scopeFem: false }),
+    { scopeMasc: false }
+  );
+  assert.equal(guardGender.settings.scopeFem, true, "Unchecking Masc when Fem is off must auto-enable Fem");
+  assert.ok(matchesScopeFilter(femFuturePool[0], guardGender.settings));
 });
 
 // ============================================================================
@@ -408,6 +450,9 @@ test("HTML shell, CSS, PWA manifest, DOM ID bindings, and zero-innerHTML AppSec 
     "hint-btn",
     "hint-banner",
     "dojo-strip",
+    "boot-scope-pills",
+    "pause-scope-pills",
+    "boot-kofi-link",
   ]) {
     assert.ok(htmlIds.has(expectedId), `Missing expected control id="#${expectedId}" in index.html`);
   }

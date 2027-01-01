@@ -18,7 +18,15 @@ export const DEFAULT_SETTINGS = {
   sfxVolume: 0.8,
   musicMuted: false,
   voiceEnabled: true,
-  conjugationMode: "core", // "core" | "all"
+  conjugationMode: "core", // "core" (All Roots) | "learned" (My Learned Roots) | legacy "all"
+  scopePresent: true,
+  scopePast: true,
+  scopeFuture: true,
+  scopeInfinitive: true,
+  scopeMasc: true,
+  scopeFem: false,
+  scopeExtended: false,
+  scopeMishkalim: true,
   defDrill: true,
   transDrill: true,
   deconstructMode: false,
@@ -69,12 +77,31 @@ export function loadSavedState(customStorage = null) {
   };
 
   const rawSettings = safeParse(store.getItem(STORAGE_KEYS.SETTINGS), {});
+  const rawObj = typeof rawSettings === "object" && rawSettings ? rawSettings : {};
   const settings = {
     ...DEFAULT_SETTINGS,
-    ...(typeof rawSettings === "object" && rawSettings ? rawSettings : {}),
+    ...rawObj,
   };
+  // Migrate legacy "all" dropdown selection to granular scope toggles
+  if (rawObj.conjugationMode === "all" && rawObj.scopeExtended === undefined) {
+    settings.scopeFem = true;
+    settings.scopeExtended = true;
+    settings.conjugationMode = "core";
+  }
   if (!["core", "all", "learned"].includes(settings.conjugationMode)) {
     settings.conjugationMode = "core";
+  }
+  if (!settings.scopeMasc && !settings.scopeFem) {
+    settings.scopeMasc = true;
+  }
+  if (
+    !settings.scopePresent &&
+    !settings.scopePast &&
+    !settings.scopeFuture &&
+    !settings.scopeInfinitive &&
+    !settings.scopeMishkalim
+  ) {
+    settings.scopePresent = true;
   }
   if (settings.cheatScript !== "translit") settings.cheatScript = "hebrew";
 

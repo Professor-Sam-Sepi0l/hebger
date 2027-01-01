@@ -163,9 +163,16 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
       if (!sel) continue;
       const learnedOpt = [...sel.options].find((o) => o.value === "learned");
       if (learnedOpt) {
-        learnedOpt.textContent = `Scope: My Learned Roots (${masteredRootsCount})`;
+        learnedOpt.textContent = `Roots: My Learned Roots (${masteredRootsCount})`;
       }
-      sel.value = settings.conjugationMode || "core";
+      sel.value = settings.conjugationMode === "learned" ? "learned" : "core";
+    }
+
+    for (const pill of document.querySelectorAll(".scope-pill[data-scope-key]")) {
+      const key = pill.dataset.scopeKey;
+      const isActive = Boolean(settings[key]);
+      pill.classList.toggle("active", isActive);
+      pill.setAttribute("aria-pressed", String(isActive));
     }
 
     cheatScript = settings.cheatScript === "translit" ? "translit" : "hebrew";

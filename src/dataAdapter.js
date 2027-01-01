@@ -25,6 +25,8 @@ const PG_LABELS = {
   "1p": "we / 1p",
   "2ms": "you m.sg",
   "2fs": "you f.sg",
+  "2mp": "you m.pl",
+  "2fp": "you f.pl",
   "3ms": "he / 3ms",
   "3fs": "she / 3fs",
   "3p": "they / 3p",
@@ -40,7 +42,12 @@ export function formatGrammarBadge(entry, patternMeta) {
       ? `${patternMeta.title} • ${tLabel} (${pgLabel})`
       : `${patternMeta.title} • ${tLabel}`;
   }
-  return `${patternMeta.title} (${entry.pos === "adj" ? "Adjective" : "Noun"})`;
+  if (entry.pos === "adj") {
+    const gTag = entry.personGender === "f.sg" ? "f.sg" : "m.sg";
+    return `${patternMeta.title} (Adjective • ${gTag})`;
+  }
+  const nTag = entry.personGender === "f.sg" ? " • f." : entry.personGender === "m.sg" ? " • m." : "";
+  return `${patternMeta.title} (Noun${nTag})`;
 }
 
 export function compileLexiconPayload(payload) {

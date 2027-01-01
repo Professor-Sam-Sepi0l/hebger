@@ -730,6 +730,10 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
                         slot = ("past", "2ms")
                     elif "second-person" in tags and "singular" in tags and "feminine" in tags:
                         slot = ("past", "2fs")
+                    elif "second-person" in tags and "plural" in tags and "masculine" in tags and "feminine" not in tags:
+                        slot = ("past", "2mp")
+                    elif "second-person" in tags and "plural" in tags and "feminine" in tags and "masculine" not in tags:
+                        slot = ("past", "2fp")
                     elif "third-person" in tags and "singular" in tags and "masculine" in tags and "feminine" not in tags:
                         slot = ("past", "3ms")
                     elif "third-person" in tags and "singular" in tags and "feminine" in tags and "masculine" not in tags:
@@ -746,13 +750,21 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
                         slot = ("future", "1p")
                     elif "second-person" in tags and "singular" in tags and "masculine" in tags and "feminine" not in tags:
                         slot = ("future", "2ms")
+                    elif "second-person" in tags and "singular" in tags and "feminine" in tags and "masculine" not in tags:
+                        slot = ("future", "2fs")
+                    elif "second-person" in tags and "plural" in tags and "masculine" in tags and "feminine" not in tags:
+                        slot = ("future", "2mp")
                     elif "third-person" in tags and "singular" in tags and "masculine" in tags and "feminine" not in tags:
                         slot = ("future", "3ms")
+                    elif "third-person" in tags and "singular" in tags and "feminine" in tags and "masculine" not in tags:
+                        slot = ("future", "3fs")
                     elif "third-person" in tags and "plural" in tags and "masculine" in tags:
                         slot = ("future", "3mp")
                 elif "imperative" in tags and "negative" not in tags:
-                    if "singular" in tags and "masculine" in tags:
+                    if "singular" in tags and "masculine" in tags and "feminine" not in tags:
                         slot = ("imperative", "2ms")
+                    elif "singular" in tags and "feminine" in tags and "masculine" not in tags:
+                        slot = ("imperative", "2fs")
 
                 if slot:
                     if has_niqqud and not slot_forms[slot]["pointed"]:
@@ -773,8 +785,13 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
                     ("future", "3ms"),
                     ("infinitive", "inf"),
                 )
+                is_base_fem = (tense, pg) in (
+                    ("present", "f.sg"),
+                    ("past", "3fs"),
+                    ("future", "3fs"),
+                )
                 # Keep extended person/gender drills focused on priority + well-attested roots so file size stays crisp
-                if not is_core and root not in PRIORITY_ROOTS and len(entries) > 4200:
+                if not is_core and not is_base_fem and root not in PRIORITY_ROOTS and len(entries) > 5500:
                     continue
 
                 translit_ascii = format_modern_translit(
@@ -829,6 +846,45 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
 
             translit_ascii = format_modern_translit(canonical_pointed, head_roman)
 
+            # Determine noun/adjective grammatical gender (m.sg vs f.sg)
+            head_gender = ""
+            adj_fem_pointed = ""
+            adj_fem_plain = ""
+            for ht in obj.get("head_templates") or []:
+                args = ht.get("args") or {}
+                g_arg = (args.get("g") or "").strip().lower()
+                if g_arg.startswith("f"):
+                    head_gender = "f.sg"
+                elif g_arg.startswith("m"):
+                    head_gender = "m.sg"
+                if pos == "adj":
+                    if args.get("fwv"):
+                        adj_fem_pointed = clean_hebrew_token(args["fwv"])
+                    if args.get("f"):
+                        adj_fem_plain = strip_niqqud(clean_hebrew_token(args["f"]))
+
+            for fm in obj.get("forms") or []:
+                ftags = set(fm.get("tags") or [])
+                fval = clean_hebrew_token(fm.get("form", ""))
+                if "canonical" in ftags and not head_gender:
+                    if "feminine" in ftags and "masculine" not in ftags:
+                        head_gender = "f.sg"
+                    elif "masculine" in ftags and "feminine" not in ftags:
+                        head_gender = "m.sg"
+                if pos == "adj" and "feminine" in ftags and "plural" not in ftags and "masculine" not in ftags and fval:
+                    fp = strip_niqqud(fval)
+                    if HEB_LETTERS_ONLY_RE.match(fp):
+                        if fval != fp and not adj_fem_pointed:
+                            adj_fem_pointed = fval
+                        if not adj_fem_plain:
+                            adj_fem_plain = fp
+
+            if not head_gender:
+                if mishkal in ("ktila", "haktala", "hitkattlut", "ut"):
+                    head_gender = "f.sg"
+                else:
+                    head_gender = "m.sg"
+
             pos_label = "Adjective" if pos == "adj" else "Noun"
             add_entry({
                 "root": root,
@@ -837,7 +893,7 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
                 "patternHint": f"{pos_label} – {mishkal} pattern" if mishkal != "stem" else pos_label,
                 "mishkal": mishkal,
                 "tense": "",
-                "personGender": "",
+                "personGender": head_gender,
                 "hebrewNiqqud": canonical_pointed,
                 "hebrewPlain": display_plain,
                 "acceptedPlain": accepted,
@@ -845,6 +901,32 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
                 "gloss": gloss,
                 "isCoreForm": not is_loan,
             })
+
+            # Also emit feminine singular adjective form when attested
+            if pos == "adj" and not is_loan and head_gender == "m.sg" and (adj_fem_pointed or adj_fem_plain):
+                fem_pt = adj_fem_pointed or adj_fem_plain
+                fem_pl = strip_niqqud(fem_pt)
+                if HEB_LETTERS_ONLY_RE.match(fem_pl) and fem_pl != display_plain:
+                    fem_plains = {fem_pl}
+                    if adj_fem_plain and HEB_LETTERS_ONLY_RE.match(adj_fem_plain):
+                        fem_plains.add(adj_fem_plain)
+                    fem_acc = derive_plene_variants(fem_pt, fem_plains)
+                    if fem_acc:
+                        add_entry({
+                            "root": root,
+                            "isLoanword": False,
+                            "pos": "adj",
+                            "patternHint": f"Adjective – {mishkal} pattern",
+                            "mishkal": mishkal,
+                            "tense": "",
+                            "personGender": "f.sg",
+                            "hebrewNiqqud": fem_pt,
+                            "hebrewPlain": fem_acc[0],
+                            "acceptedPlain": fem_acc,
+                            "translit": format_modern_translit(fem_pt, ""),
+                            "gloss": gloss,
+                            "isCoreForm": False,
+                        })
 
     # Balanced Selection & Pruning:
     # Keep ALL priority roots + ensure rich, balanced representation across all 22 letters (א–ת),
@@ -863,8 +945,10 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
     entries.sort(key=rank_key)
 
     MAX_CORE_PER_ROOT_LETTER = 85
+    MAX_BASE_FEM_PER_LETTER = 70
     MAX_LOANWORDS_TOTAL = 80
-    MAX_EXTENDED_CONJ = 1200
+    MAX_EXTENDED_CONJ = 1400
+    letter_fem_counts = Counter()
     loan_count = 0
     ext_count = 0
 
@@ -885,6 +969,12 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
             if is_prio or letter_core_counts[root_fl] < MAX_CORE_PER_ROOT_LETTER or pattern_counts[pkey] < 30:
                 letter_core_counts[root_fl] += 1
                 pattern_counts[pkey] += 1
+                selected.append(e)
+        elif (e["pos"] == "verb" and (e.get("tense"), e.get("personGender")) in (("present", "f.sg"), ("past", "3fs"), ("future", "3fs"))) or (
+            e["pos"] == "adj" and e.get("personGender") == "f.sg"
+        ):
+            if is_prio or letter_fem_counts[root_fl] < MAX_BASE_FEM_PER_LETTER:
+                letter_fem_counts[root_fl] += 1
                 selected.append(e)
         else:
             if is_prio or ext_count < MAX_EXTENDED_CONJ:

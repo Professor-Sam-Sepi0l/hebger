@@ -33,11 +33,22 @@ See LICENSE, NOTICE, and data/DATA_LICENSE.md in the source repository for full 
         <select id="mode-select" class="boot-select" aria-label="Semantic Domain">
           <option value="ALL">Mode: Global Matrix</option>
         </select>
-        <select id="boot-conj-select" class="boot-select" aria-label="Conjugation Scope">
-          <option value="core">Scope: Core Forms</option>
-          <option value="learned">Scope: My Learned Roots</option>
-          <option value="all">Scope: All Tenses &amp; Persons</option>
+        <select id="boot-conj-select" class="boot-select" aria-label="Root Pool">
+          <option value="core">Roots: All Alef–Tav Roots</option>
+          <option value="learned">Roots: My Learned Roots (0)</option>
         </select>
+      </div>
+
+      <div id="boot-scope-pills" class="scope-pill-strip" aria-label="Grammar Scope Filters">
+        <button type="button" class="scope-pill active" data-scope-key="scopePresent">Present</button>
+        <button type="button" class="scope-pill active" data-scope-key="scopePast">Past</button>
+        <button type="button" class="scope-pill active" data-scope-key="scopeFuture">Future</button>
+        <button type="button" class="scope-pill active" data-scope-key="scopeInfinitive">Infinitive</button>
+        <button type="button" class="scope-pill active" data-scope-key="scopeMishkalim">Nouns / Adj</button>
+        <span class="scope-sep" aria-hidden="true">·</span>
+        <button type="button" class="scope-pill gender active" data-scope-key="scopeMasc">Masc</button>
+        <button type="button" class="scope-pill gender" data-scope-key="scopeFem">Female</button>
+        <button type="button" class="scope-pill person" data-scope-key="scopeExtended" title="Include I / you / we / they &amp; plural conjugations">I / You / They</button>
       </div>
 
       <div class="boot-actions">
@@ -189,13 +200,25 @@ See LICENSE, NOTICE, and data/DATA_LICENSE.md in the source repository for full 
               <input type="checkbox" id="pause-voice-toggle" checked /> Hebrew Voice Pronunciation
             </label>
             <label>
-              Word Pool Scope
+              Root Pool
               <select id="pause-conj-select" class="boot-select" style="width:100%; font-size:13px; padding:7px 10px; margin-top:4px;">
-                <option value="core">Core Forms (Base Tenses)</option>
-                <option value="learned">My Learned Roots Only</option>
-                <option value="all">All Tenses, Persons &amp; Genders</option>
+                <option value="core">Roots: All Alef–Tav Roots</option>
+                <option value="learned">Roots: My Learned Roots (0)</option>
               </select>
             </label>
+            <div>
+              <div style="font-size:11.5px; color:#9ca3af; margin-bottom:5px;">Grammar &amp; Gender Scope</div>
+              <div id="pause-scope-pills" class="scope-pill-strip compact">
+                <button type="button" class="scope-pill active" data-scope-key="scopePresent">Present</button>
+                <button type="button" class="scope-pill active" data-scope-key="scopePast">Past</button>
+                <button type="button" class="scope-pill active" data-scope-key="scopeFuture">Future</button>
+                <button type="button" class="scope-pill active" data-scope-key="scopeInfinitive">Infinitive</button>
+                <button type="button" class="scope-pill active" data-scope-key="scopeMishkalim">Nouns / Adj</button>
+                <button type="button" class="scope-pill gender active" data-scope-key="scopeMasc">Masc</button>
+                <button type="button" class="scope-pill gender" data-scope-key="scopeFem">Female</button>
+                <button type="button" class="scope-pill person" data-scope-key="scopeExtended">I / You / They</button>
+              </div>
+            </div>
             <label>Tension <input type="range" id="pause-tension" min="0.1" max="3.0" step="0.1" value="1.0" /></label>
             <label>Repulsion <input type="range" id="pause-repulsion" min="0.1" max="4.0" step="0.1" value="1.0" /></label>
             <label>Node Scale <input type="range" id="pause-scale" min="0.5" max="2.0" step="0.1" value="1.0" /></label>

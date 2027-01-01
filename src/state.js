@@ -49,25 +49,74 @@ export function createGameState({
   };
 }
 
+const MASC_PGS = new Set(["m.sg", "m.pl", "3ms", "2ms", "2mp", "3mp"]);
+const FEM_PGS = new Set(["f.sg", "f.pl", "3fs", "2fs", "2fp"]);
+const NEUTRAL_PGS = new Set(["1s", "1p", "3p", "inf"]);
+const BASE_SINGULAR_PGS = new Set(["m.sg", "f.sg", "3ms", "3fs", "inf"]);
+
+export function matchesScopeFilter(w, settings = {}) {
+  const s = { ...DEFAULT_SETTINGS, ...settings };
+  const legacyAll = s.conjugationMode === "all" && settings?.scopeExtended === undefined && settings?.scopeFem === undefined;
+  const allowMasc = legacyAll ? true : Boolean(s.scopeMasc);
+  const allowFem = legacyAll ? true : Boolean(s.scopeFem);
+  const allowExtended = legacyAll ? true : Boolean(s.scopeExtended);
+
+  if (w.pos !== "verb") {
+    if (!s.scopeMishkalim) return false;
+    if (w.pos === "adj") {
+      return w.personGender === "f.sg" ? allowFem : allowMasc;
+    }
+    // Dictionary nouns carry inherent grammatical gender; filter to feminine nouns only in Female-only mode
+    if (!allowMasc && allowFem) {
+      return w.personGender === "f.sg";
+    }
+    return allowMasc || allowFem;
+  }
+
+  const tense = w.tense || "";
+  const pg = w.personGender || "";
+
+  if (tense === "infinitive") {
+    return Boolean(s.scopeInfinitive);
+  }
+  if (tense === "present" && !s.scopePresent) return false;
+  if (tense === "past" && !s.scopePast) return false;
+  if (tense === "future" && !s.scopeFuture) return false;
+  if (tense === "imperative" && (!allowExtended || !s.scopeFuture)) return false;
+
+  if (!allowExtended && !BASE_SINGULAR_PGS.has(pg)) {
+    return false;
+  }
+
+  if (MASC_PGS.has(pg)) return allowMasc;
+  if (FEM_PGS.has(pg)) return allowFem;
+  if (NEUTRAL_PGS.has(pg)) return allowMasc || allowFem;
+  return allowMasc || allowFem;
+}
+
 export function getFilteredPool(state) {
   const mode = state.settings.conjugationMode;
-  const coreOnly = mode !== "all";
   const learnedOnly = mode === "learned" && state.masteredRoots.length > 0;
   const learnedSet = learnedOnly ? new Set(state.masteredRoots) : null;
 
   let pool = state.vocabData.filter((w) => {
     if (w.isLoanword) return false;
-    if (coreOnly && !w.isCoreForm) return false;
+    if (!matchesScopeFilter(w, state.settings)) return false;
     if (learnedSet && !learnedSet.has(w.root)) return false;
     if (state.selectedCategory !== "ALL" && w.categoryId !== state.selectedCategory) return false;
     return true;
   });
 
   if (pool.length === 0 && learnedSet) {
-    pool = state.vocabData.filter((w) => !w.isLoanword && learnedSet.has(w.root));
+    pool = state.vocabData.filter(
+      (w) => !w.isLoanword && learnedSet.has(w.root) && matchesScopeFilter(w, state.settings)
+    );
   }
   if (pool.length === 0) {
-    pool = state.vocabData.filter((w) => !w.isLoanword && (!coreOnly || w.isCoreForm));
+    pool = state.vocabData.filter((w) => !w.isLoanword && matchesScopeFilter(w, state.settings));
+  }
+  if (pool.length === 0) {
+    pool = state.vocabData.filter((w) => !w.isLoanword && w.isCoreForm);
   }
   return pool;
 }
@@ -297,13 +346,59 @@ export function tickTimer(state) {
 export function updateSettings(state, patch, { rebuildPool = false } = {}) {
   const prevMode = state.settings.conjugationMode;
   const prevDecon = state.settings.deconstructMode;
+  const wasPaused = state.isPaused;
   const settings = { ...state.settings, ...(patch ?? {}) };
+
+  if (!settings.scopeMasc && !settings.scopeFem) {
+    if (patch && Object.prototype.hasOwnProperty.call(patch, "scopeMasc") && patch.scopeMasc === false) {
+      settings.scopeFem = true;
+    } else {
+      settings.scopeMasc = true;
+    }
+  }
+
+  if (
+    !settings.scopePresent &&
+    !settings.scopePast &&
+    !settings.scopeFuture &&
+    !settings.scopeInfinitive &&
+    !settings.scopeMishkalim
+  ) {
+    for (const k of ["scopePresent", "scopePast", "scopeFuture", "scopeInfinitive", "scopeMishkalim"]) {
+      if (state.settings[k]) {
+        settings[k] = true;
+        break;
+      }
+    }
+    if (
+      !settings.scopePresent &&
+      !settings.scopePast &&
+      !settings.scopeFuture &&
+      !settings.scopeInfinitive &&
+      !settings.scopeMishkalim
+    ) {
+      settings.scopePresent = true;
+    }
+  }
+
+  const scopeChanged = [
+    "scopePresent",
+    "scopePast",
+    "scopeFuture",
+    "scopeInfinitive",
+    "scopeMasc",
+    "scopeFem",
+    "scopeExtended",
+    "scopeMishkalim",
+  ].some((k) => settings[k] !== state.settings[k]);
+
   let next = { ...state, settings };
 
-  if (rebuildPool || settings.conjugationMode !== prevMode) {
-    if (next.phase !== "BOOT") {
+  if (rebuildPool || scopeChanged || settings.conjugationMode !== prevMode) {
+    if (next.phase !== "BOOT" && next.sessionMode === "COMPILE") {
       next = buildRoundMatrix(next);
       next = startPhase(next, 1);
+      if (wasPaused) next = { ...next, isPaused: true };
     }
   } else if (settings.deconstructMode !== prevDecon && next.currentTarget) {
     if (["ROOT", "WORD", "DEF", "TRANS", "DECONSTRUCT_ROOT", "DECONSTRUCT_PATTERN", "DECONSTRUCT_TRANS"].includes(next.phase)) {
