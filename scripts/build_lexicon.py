@@ -244,6 +244,62 @@ def transliterate_pointed_hebrew(pointed: str) -> str:
     return res or strip_niqqud(pointed)
 
 
+ACADEMIC_ROMAN_TRANSLATE = (
+    ("š", "sh"), ("ṣ", "ts"), ("ʦ", "ts"),
+    ("ḥ", "kh"), ("ḵ", "kh"), ("ḫ", "kh"), ("χ", "kh"),
+    ("ṭ", "t"), ("ṯ", "t"), ("ḏ", "d"), ("ḡ", "g"), ("ḇ", "v"), ("w", "v"),
+    ("ā", "a"), ("ă", "a"), ("â", "a"), ("á", "a"), ("à", "a"), ("ä", "a"), ("ɑ", "a"),
+    ("ē", "e"), ("ĕ", "e"), ("ə", "e"), ("ě", "e"), ("ê", "e"), ("é", "e"), ("è", "e"), ("ɛ", "e"),
+    ("ī", "i"), ("ĭ", "i"), ("î", "i"), ("í", "i"), ("ì", "i"), ("ɪ", "i"),
+    ("ɔ", "o"), ("ō", "o"), ("ŏ", "o"), ("ô", "o"), ("ó", "o"), ("ò", "o"),
+    ("ū", "u"), ("ŭ", "u"), ("û", "u"), ("ú", "u"), ("ù", "u"), ("ʊ", "u"),
+    ("ʕ", ""), ("ʾ", ""), ("ʿ", ""), ("ʼ", ""), ("ˈ", ""), ("ˌ", ""), ("'", ""), ("’", ""), ("`", ""),
+)
+
+
+def format_modern_translit(pointed: str, head_roman: str = "") -> str:
+    """Produces clean, everyday Modern Israeli ASCII transliteration (never IPA like ʕiwwɔrōn)."""
+    has_niqqud = any("\u05B0" <= c <= "\u05C7" for c in (pointed or ""))
+    has_academic = any(ord(c) > 127 or c == "w" for c in (head_roman or "").lower())
+
+    if has_niqqud and (not head_roman or has_academic):
+        raw = transliterate_pointed_hebrew(pointed)
+    elif head_roman:
+        raw = head_roman.lower()
+    else:
+        raw = transliterate_pointed_hebrew(pointed)
+
+    s = raw.lower()
+    for src, dst in ACADEMIC_ROMAN_TRANSLATE:
+        s = s.replace(src, dst)
+    # Collapse academic Biblical gemination (e.g. ivvaron -> ivaron, dibber -> diber)
+    s = re.sub(r"([bcdfghklmnprstvz])\1+", r"\1", s)
+    s = re.sub(r"[^a-z-]", "", s).strip("-")
+    if not s and pointed:
+        s = re.sub(r"[^a-z-]", "", transliterate_pointed_hebrew(pointed).lower()).strip("-")
+    return s or "hebrew"
+
+
+STOP_STEM_WORDS = {"with", "from", "into", "onto", "that", "this", "make", "made", "have", "been", "some", "someone", "something"}
+
+
+def extract_gloss_stems(text: str) -> set:
+    words = re.findall(r"[a-z]{4,}", (text or "").lower())
+    return {w[:5] for w in words if w not in STOP_STEM_WORDS}
+
+
+def pick_best_root_sense(entry_gloss: str, sense_candidates: list, fallback_def: str) -> str:
+    if not sense_candidates:
+        return fallback_def
+    e_stems = extract_gloss_stems(entry_gloss)
+    if e_stems:
+        for cand in sense_candidates:
+            c_stems = extract_gloss_stems(cand)
+            if e_stems & c_stems:
+                return cand
+    return sense_candidates[0] or fallback_def
+
+
 def derive_plene_variants(pointed: str, plain_known: set) -> list:
     """Builds acceptedPlain list containing both Ktiv Maleh (plene) and Ktiv Chaser (defective)."""
     variants = set()
@@ -503,9 +559,22 @@ def extract_wikt_mishkal(obj: dict) -> str:
 
 
 def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
-    salvaged_mishkal, root_defs = load_salvaged_db(db_path)
+    salvaged_mishkal, salvaged_root_defs = load_salvaged_db(db_path)
+    root_defs = {}
+    root_sense_candidates = defaultdict(list)
 
-    # First pass: collect root definitions from pos=='root' and defective/plene spelling pairs
+    def register_root_sense(r_key: str, sense_text: str, prepend: bool = False):
+        st = (sense_text or "").strip()
+        if not r_key or "-" not in r_key or not st:
+            return
+        existing_lower = [x.lower() for x in root_sense_candidates[r_key]]
+        if st.lower() not in existing_lower:
+            if prepend:
+                root_sense_candidates[r_key].insert(0, st)
+            else:
+                root_sense_candidates[r_key].append(st)
+
+    # First pass: collect Wiktionary pos=='root' senses first (prioritized over single-homograph database.js)
     plene_pairs = defaultdict(set)
     raw_objects = []
     with open(kaikki_path, "r", encoding="utf-8") as f:
@@ -514,14 +583,15 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
             pos = obj.get("pos")
             if pos == "root":
                 r = format_root(obj.get("word", ""))
-                if r and r not in root_defs:
+                if r:
                     glosses = []
                     for s in obj.get("senses") or []:
                         for g in s.get("glosses") or []:
                             g2 = re.sub(r"^Forming words (pertaining|relating) to\s+", "", g, flags=re.I).rstrip(".")
                             if g2:
                                 glosses.append(g2)
-                    if glosses:
+                                register_root_sense(r, g2)
+                    if glosses and r not in root_defs:
                         root_defs[r] = "; ".join(glosses[:2])
                 continue
 
@@ -597,6 +667,7 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
                 root = infer_verb_root(binyan_code, canonical_pointed, word_plain)
             if not root or "-" not in root:
                 continue
+            register_root_sense(root, gloss, prepend=(binyan_code == "pa'al" and root not in root_defs))
             if root not in root_defs:
                 root_defs[root] = gloss
 
@@ -706,12 +777,9 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
                 if not is_core and root not in PRIORITY_ROOTS and len(entries) > 4200:
                     continue
 
-                translit = head_roman if (tense == "past" and pg == "3ms" and head_roman) else transliterate_pointed_hebrew(pointed)
-                # Strip accidental accent marks from Wiktionary romanizations for clean ASCII typing
-                translit_ascii = (
-                    translit.lower()
-                    .replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o").replace("ú", "u")
-                    .replace("'", "")
+                translit_ascii = format_modern_translit(
+                    pointed,
+                    head_roman if (tense == "past" and pg == "3ms") else "",
                 )
 
                 add_entry({
@@ -727,6 +795,7 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
                     "acceptedPlain": accepted,
                     "translit": translit_ascii,
                     "gloss": adapt_verb_gloss(gloss, tense, pg),
+                    "baseVerbGloss": gloss,
                     "isCoreForm": is_core,
                 })
 
@@ -752,14 +821,13 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
             display_plain = accepted[0]
 
             if not is_loan and root not in root_defs:
-                root_defs[root] = gloss
+                if root in salvaged_root_defs:
+                    root_defs[root] = salvaged_root_defs[root]
+                    register_root_sense(root, salvaged_root_defs[root])
+                else:
+                    root_defs[root] = gloss
 
-            translit = head_roman if head_roman else transliterate_pointed_hebrew(canonical_pointed)
-            translit_ascii = (
-                translit.lower()
-                .replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o").replace("ú", "u")
-                .replace("'", "")
-            )
+            translit_ascii = format_modern_translit(canonical_pointed, head_roman)
 
             pos_label = "Adjective" if pos == "adj" else "Noun"
             add_entry({
@@ -823,9 +891,26 @@ def build_lexicon(kaikki_path: str, db_path: str, out_path: str):
                 ext_count += 1
                 selected.append(e)
 
-    # Assign stable deterministic IDs
+    # Merge salvaged root senses as secondary candidates & attach homograph-aligned rootDef per entry
+    for r_key, sal_def in salvaged_root_defs.items():
+        register_root_sense(r_key, sal_def)
+        if r_key not in root_defs:
+            root_defs[r_key] = sal_def
+
     for idx, item in enumerate(selected):
         item["id"] = f"heb_{idx:04d}"
+        r = item["root"]
+        base_verb_g = item.pop("baseVerbGloss", "")
+        if item["isLoanword"]:
+            item["rootDef"] = item["gloss"]
+        elif base_verb_g:
+            item["rootDef"] = base_verb_g
+        else:
+            item["rootDef"] = pick_best_root_sense(
+                item["gloss"],
+                root_sense_candidates.get(r, []),
+                root_defs.get(r, item["gloss"]),
+            )
 
     # Build filtered roots dictionary for only roots present in selected entries
     used_roots = {}

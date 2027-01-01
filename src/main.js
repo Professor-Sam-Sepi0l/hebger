@@ -11,8 +11,10 @@ import {
   advanceAssemblyStage,
   advanceRoundModal,
   createGameState,
+  getCurrentStepHint,
   revealCurrentStep,
   startNewSession,
+  startRootDojoSession,
   submitAnswer,
   tickTimer,
   togglePause,
@@ -22,6 +24,7 @@ import {
   clearAllSavedData,
   loadSavedState,
   saveMasterLexicon,
+  saveMasteredRoots,
   saveRoundProgress,
   saveSettings,
 } from "./storage.js";
@@ -56,7 +59,6 @@ async function bootHebger() {
     onInspectNode: (node) => ui.showNodeInfo(node),
   });
 
-  // Mount Live Runtime D3 X-Ray Dev HUD (` Backtick Toggle) — all 4 co-coded sockets wired GREEN!
   const xrayDrawer = document.getElementById("xray-drawer");
   mountXrayCircuitBoard(document.getElementById("xray-drawer-mount"), {
     socketStatus: { utils: true, patterns: true, gates: true, state: true },
@@ -69,8 +71,8 @@ async function bootHebger() {
     xrayDrawer.style.display = next ? "block" : "none";
   }
 
-  ui.syncSettingsControls(state.settings);
-  ui.setBootStatus("Loading 22-letter Alef–Tav lexicon & neural audio manifest...");
+  ui.syncSettingsControls(state.settings, state.masteredRoots.length);
+  ui.setBootStatus("Loading Alef–Tav lexicon...");
 
   const [compiled] = await Promise.all([
     loadLexiconFromUrl("./data/lexicon.json"),
@@ -85,16 +87,24 @@ async function bootHebger() {
   });
 
   ui.populateBootModes(compiled.availableCategories, rootedCount);
-  ui.setBootStatus(
-    `Ready • ${compiled.vocabData.length} words across א–ת • ${
-      Object.keys(compiled.rootDictionary.all).length
-    } roots & stems • ${audio.getEngineStatusSummary()}`
-  );
+  ui.syncSettingsControls(state.settings, state.masteredRoots.length);
+  ui.setBootStatus(`${compiled.vocabData.length} words · ${Object.keys(compiled.rootDictionary.all).length} roots`);
 
   function persistState() {
     saveMasterLexicon(state.masterLexicon);
+    saveMasteredRoots(state.masteredRoots);
     saveRoundProgress({ round: state.round, half: state.half });
     saveSettings(state.settings);
+    ui.syncSettingsControls(state.settings, state.masteredRoots.length);
+  }
+
+  function ensureClockRunning() {
+    ui.formatClock(state.elapsedSeconds);
+    if (clockHandle) clearInterval(clockHandle);
+    clockHandle = setInterval(() => {
+      state = tickTimer(state);
+      ui.formatClock(state.elapsedSeconds);
+    }, 1000);
   }
 
   function syncAfterTransition() {
@@ -112,7 +122,6 @@ async function bootHebger() {
     if (useKinetic && state.currentTarget) {
       ui.openAssemblyStage(state.currentTarget);
     } else if (state.currentTarget) {
-      // Skip directly to FLASH_WAIT flashcard
       state = { ...state, phase: "FLASH_WAIT" };
       ui.openWordFlashcard(state.currentTarget);
     }
@@ -133,6 +142,21 @@ async function bootHebger() {
     }
 
     audio.playSuccessBeep(result.beepLevel);
+
+    // If a root was mastered in Shoresh Dojo, spawn its exemplar node onto the live D3 graph!
+    if (
+      (state.lastEvent === "DOJO_ROOT_MASTERED" || state.lastEvent === "DOJO_PACK_COMPLETE") &&
+      state.lastDeployed
+    ) {
+      const exWord = state.lastDeployed;
+      if (!state.masterLexicon.includes(exWord.id)) {
+        state = { ...state, masterLexicon: [...state.masterLexicon, exWord.id] };
+      }
+      const rootRec = state.rootDictionary.all[exWord.root];
+      graph.spawnCompiledWord(exWord, rootRec);
+      persistState();
+    }
+
     if (state.phase === "ASSEMBLY_READY") {
       enterAssemblyOrFlash();
     } else {
@@ -144,13 +168,13 @@ async function bootHebger() {
     if (state.isPaused || ui.isAssemblyAnimating()) return;
     if (state.phase === "ASSEMBLY_READY") {
       ui.animateKineticPull(state.currentTarget, () => {
-        state = advanceAssemblyStage(state); // -> ASSEMBLY_DONE
+        state = advanceAssemblyStage(state);
       });
       return;
     }
     if (state.phase === "ASSEMBLY_DONE") {
       audio.playSpacebarProgress();
-      state = advanceAssemblyStage(state); // -> FLASH_WAIT
+      state = advanceAssemblyStage(state);
       if (state.currentTarget) ui.openWordFlashcard(state.currentTarget);
       return;
     }
@@ -161,10 +185,41 @@ async function bootHebger() {
         const rootRec = state.rootDictionary.all[finishedWord.root];
         graph.spawnCompiledWord(finishedWord, rootRec);
       }
-      state = advanceAssemblyStage(state); // increments progressCount & picks next or ROUND_MODAL
+      state = advanceAssemblyStage(state);
       persistState();
       syncAfterTransition();
     }
+  }
+
+  function launchCompileSession({ category = null, conjMode = null } = {}) {
+    audio.init();
+    audio.startGenerativeMusic();
+    const chosenCat = category ?? ui.dom.modeSelect.value ?? "ALL";
+    const chosenConj = conjMode ?? ui.dom.bootConjSelect.value ?? "core";
+    state = startNewSession(state, {
+      category: chosenCat,
+      settingsPatch: { conjugationMode: chosenConj },
+    });
+    persistState();
+    graph.resetBoard();
+    ui.hideRoundModal();
+    ui.showGameHud(true);
+    ensureClockRunning();
+    syncAfterTransition();
+    emitTrace("main", "state", "sessionStarted", { mode: "COMPILE", category: chosenCat, conjMode: chosenConj });
+  }
+
+  function launchDojoSession({ category = null } = {}) {
+    audio.init();
+    audio.startGenerativeMusic();
+    const chosenCat = category ?? ui.dom.modeSelect.value ?? state.selectedCategory ?? "ALL";
+    state = startRootDojoSession(state, { category: chosenCat, packSize: 5 });
+    graph.resetBoard();
+    ui.hideRoundModal();
+    ui.showGameHud(true);
+    ensureClockRunning();
+    syncAfterTransition();
+    emitTrace("main", "state", "sessionStarted", { mode: "DOJO", category: chosenCat });
   }
 
   function toggleMasterLexicon(force = null) {
@@ -173,7 +228,7 @@ async function bootHebger() {
     if (next) {
       ui.dom.masterOverlay.style.display = "block";
       const count = graph.renderMastergraph(state.vocabData, state.masterLexicon);
-      ui.dom.masterCount.textContent = `MASTER LEXICON NETWORK — ${count} Mastered Words`;
+      ui.dom.masterCount.textContent = `MASTER LEXICON — ${count} Words · ${state.masteredRoots.length} Dojo Roots`;
     } else {
       ui.dom.masterOverlay.style.display = "none";
       graph.stopMastergraph();
@@ -188,47 +243,27 @@ async function bootHebger() {
 
   function applySettingsPatch(patch, opts = {}) {
     state = updateSettings(state, patch, opts);
-    ui.syncSettingsControls(state.settings);
+    ui.syncSettingsControls(state.settings, state.masteredRoots.length);
     saveSettings(state.settings);
     if (state.phase !== "BOOT" && state.phase !== "ROUND_MODAL") {
       ui.renderPrompt(state);
     }
   }
 
-  // --- BOOT & SESSION CONTROLS ---
-  document.getElementById("boot-btn").addEventListener("click", () => {
-    audio.init();
-    audio.startGenerativeMusic();
-    const category = ui.dom.modeSelect.value || "ALL";
-    const conjMode = ui.dom.bootConjSelect.value || "core";
-    state = startNewSession(state, {
-      category,
-      settingsPatch: { conjugationMode: conjMode },
-    });
-    ui.syncSettingsControls(state.settings);
-    saveSettings(state.settings);
-    graph.resetBoard();
-    ui.showGameHud(true);
-    ui.formatClock(state.elapsedSeconds);
-    if (clockHandle) clearInterval(clockHandle);
-    clockHandle = setInterval(() => {
-      state = tickTimer(state);
-      ui.formatClock(state.elapsedSeconds);
-    }, 1000);
-    syncAfterTransition();
-    emitTrace("main", "state", "sessionStarted", { category, conjMode });
-  });
-
+  // --- BOOT & SESSION LAUNCHERS ---
+  document.getElementById("boot-btn").addEventListener("click", () => launchCompileSession());
+  document.getElementById("boot-dojo-btn").addEventListener("click", () => launchDojoSession());
+  document.getElementById("btn-open-dojo").addEventListener("click", () => launchDojoSession());
   document.getElementById("boot-lexicon-btn").addEventListener("click", () => toggleMasterLexicon(true));
 
   document.getElementById("clear-data-btn").addEventListener("click", () => {
-    if (window.confirm("Purge all saved Master Lexicon nodes and round progress?")) {
+    if (window.confirm("Purge all saved Master Lexicon nodes, learned Dojo roots, and progress?")) {
       clearAllSavedData();
       window.location.reload();
     }
   });
 
-  // --- GAMEPLAY BUTTONS & INPUTS ---
+  // --- GAMEPLAY INPUTS, HINT & REVEAL ---
   ui.dom.submitBtn.addEventListener("click", handleAnswerSubmit);
   ui.dom.answerInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") handleAnswerSubmit();
@@ -238,6 +273,12 @@ async function bootHebger() {
       e.preventDefault();
       handleAnswerSubmit();
     }
+  });
+
+  ui.dom.hintBtn.addEventListener("click", () => {
+    const hint = getCurrentStepHint(state);
+    ui.showHintText(hint);
+    ui.dom.answerInput.focus();
   });
 
   ui.dom.revealBtn.addEventListener("click", () => {
@@ -255,7 +296,7 @@ async function bootHebger() {
   ui.dom.assemblyCtaBtn.addEventListener("click", handleSpaceAdvance);
   ui.dom.flashCtaBtn.addEventListener("click", handleSpaceAdvance);
 
-  // --- HUD & OVERLAY BUTTONS (TOUCH + MOUSE PARITY) ---
+  // --- HUD & OVERLAY CONTROLS ---
   document.getElementById("btn-open-patterns").addEventListener("click", () => {
     ui.toggleCheatSheet(state.vocabData, state.activePatterns);
   });
@@ -288,7 +329,7 @@ async function bootHebger() {
     ui.toggleCheatSheet(state.vocabData, state.activePatterns, false);
   });
 
-  // --- ROUND COMPLETION MODAL ---
+  // --- ROUND & DOJO COMPLETION MODAL ---
   document.getElementById("modal-cont-half2-btn").addEventListener("click", () => {
     ui.hideRoundModal();
     state = advanceRoundModal(state);
@@ -303,9 +344,15 @@ async function bootHebger() {
     persistState();
     syncAfterTransition();
   });
+  document.getElementById("modal-next-dojo-btn").addEventListener("click", () => {
+    launchDojoSession({ category: state.selectedCategory });
+  });
+  document.getElementById("modal-compile-learned-btn").addEventListener("click", () => {
+    launchCompileSession({ category: "ALL", conjMode: "learned" });
+  });
   document.getElementById("modal-view-lexicon-btn").addEventListener("click", () => toggleMasterLexicon(true));
 
-  // --- SETTINGS, AUDIO & PHYSICS SLIDERS (SYNCED BETWEEN HUD & PAUSE MODAL) ---
+  // --- SETTINGS, AUDIO & PHYSICS SLIDERS ---
   ui.dom.defDrillToggle.addEventListener("change", (e) => applySettingsPatch({ defDrill: e.target.checked }));
   ui.dom.transDrillToggle.addEventListener("change", (e) => applySettingsPatch({ transDrill: e.target.checked }));
   ui.dom.voiceToggle.addEventListener("change", (e) => {
@@ -320,44 +367,43 @@ async function bootHebger() {
     applySettingsPatch({ deconstructMode: e.target.checked })
   );
   document.getElementById("pause-conj-select").addEventListener("change", (e) => {
-    graph.resetBoard();
-    applySettingsPatch({ conjugationMode: e.target.value }, { rebuildPool: true });
+    if (state.sessionMode === "COMPILE") {
+      graph.resetBoard();
+      applySettingsPatch({ conjugationMode: e.target.value }, { rebuildPool: true });
+    } else {
+      applySettingsPatch({ conjugationMode: e.target.value });
+    }
   });
 
-  for (const id of ["fx-vol", "pause-fx-vol"]) {
-    document.getElementById(id).addEventListener("input", (e) => {
-      const v = parseFloat(e.target.value);
-      audio.setMusicVolume(v);
-      applySettingsPatch({ musicVolume: v });
-    });
-  }
-  for (const id of ["sfx-vol", "pause-sfx-vol"]) {
-    document.getElementById(id).addEventListener("input", (e) => {
-      const v = parseFloat(e.target.value);
-      audio.setSfxVolume(v);
-      applySettingsPatch({ sfxVolume: v });
-    });
-  }
-  for (const id of ["btn-mute-music", "pause-mute-btn"]) {
-    document.getElementById(id).addEventListener("click", () => {
-      const nextMuted = !state.settings.musicMuted;
-      audio.setMusicMuted(nextMuted);
-      applySettingsPatch({ musicMuted: nextMuted });
-    });
-  }
+  document.getElementById("pause-fx-vol").addEventListener("input", (e) => {
+    const v = parseFloat(e.target.value);
+    audio.setMusicVolume(v);
+    applySettingsPatch({ musicVolume: v });
+  });
+  document.getElementById("pause-sfx-vol").addEventListener("input", (e) => {
+    const v = parseFloat(e.target.value);
+    audio.setSfxVolume(v);
+    applySettingsPatch({ sfxVolume: v });
+  });
+  document.getElementById("pause-mute-btn").addEventListener("click", () => {
+    const nextMuted = !state.settings.musicMuted;
+    audio.setMusicMuted(nextMuted);
+    applySettingsPatch({ musicMuted: nextMuted });
+  });
 
-  for (const [ids, key] of [
-    [["tension-slider", "pause-tension"], "tension"],
-    [["repulsion-slider", "pause-repulsion"], "repulsion"],
-    [["node-size-slider", "pause-scale"], "nodeScale"],
-  ]) {
-    for (const id of ids) {
-      document.getElementById(id).addEventListener("input", (e) => {
-        const val = parseFloat(e.target.value);
-        for (const peer of ids) document.getElementById(peer).value = String(val);
-        graph.setPhysics({ [key]: val });
-      });
-    }
+  document.getElementById("pause-tension").addEventListener("input", (e) => {
+    graph.setPhysics({ tension: parseFloat(e.target.value) });
+  });
+  document.getElementById("pause-repulsion").addEventListener("input", (e) => {
+    graph.setPhysics({ repulsion: parseFloat(e.target.value) });
+  });
+  for (const id of ["node-size-slider", "pause-scale"]) {
+    document.getElementById(id).addEventListener("input", (e) => {
+      const val = parseFloat(e.target.value);
+      document.getElementById("node-size-slider").value = String(val);
+      document.getElementById("pause-scale").value = String(val);
+      graph.setPhysics({ nodeScale: val });
+    });
   }
 
   // --- GLOBAL KEYBOARD ROUTER ---
@@ -423,6 +469,9 @@ async function bootHebger() {
           "DECONSTRUCT_ROOT",
           "DECONSTRUCT_PATTERN",
           "DECONSTRUCT_TRANS",
+          "DOJO_STUDY",
+          "DOJO_RECALL_ROOT",
+          "DOJO_RECALL_MEANING",
         ].includes(state.phase)
       ) {
         ui.toggleCheatSheet(state.vocabData, state.activePatterns);

@@ -39,6 +39,8 @@ import { loadSavedState, saveMasterLexicon, saveSettings, clearAllSavedData } fr
 import {
   createGameState,
   startNewSession,
+  startRootDojoSession,
+  getCurrentStepHint,
   submitAnswer,
   advanceAssemblyStage,
   togglePause,
@@ -194,9 +196,15 @@ test("Lexicon covers all 22 Hebrew letters (א–ת), zero '-' roots, 7 Binyanim
   for (const item of compiled.vocabData) {
     assert.notEqual(item.root, "-", "Zero root === '-' entries permitted");
     assert.ok(item.targetTranslation.length > 0, `Empty gloss on ${item.id}`);
+    assert.match(item.translit, /^[a-z-]+$/, `Translit must be clean ASCII [a-z-], got '${item.translit}' on ${item.id}`);
     const first = item.hebrewPlain[0];
     wordLetters.add(first);
   }
+
+  // Verify homograph root alignment on חָלוּק ("Divided") -> "to divide..." (never "to slip")
+  const chaluk = compiled.vocabData.find((w) => w.root === "ח-ל-ק" && /divided/i.test(w.gloss));
+  assert.ok(chaluk, "Expected ח-ל-ק 'divided' entry");
+  assert.match(chaluk.rootDefinition, /divide|split/i);
   for (const letter of ALEF_TAV) {
     assert.ok(wordLetters.has(letter), `Missing Hebrew starting letter ${letter} in compiled lexicon`);
   }
@@ -333,6 +341,26 @@ test("SOCKET 4 & FSM: Construction round, Deconstruction round, Esc Pause, and S
   res = submitAnswer(res.state, dTarget.targetTranslation.split(/[,;/]/)[0]);
   assert.equal(res.accepted, true);
   assert.equal(res.state.phase, "ASSEMBLY_READY");
+
+  // Test Hint helper & Shoresh Dojo 5-root learning mode
+  const hintStr = getCurrentStepHint({ ...state, phase: "ROOT" });
+  assert.match(hintStr, /^Hint: Starts with /);
+
+  let dojo = startRootDojoSession(state, { packSize: 2 });
+  assert.equal(dojo.sessionMode, "DOJO");
+  assert.equal(dojo.phase, "DOJO_STUDY");
+  let safety = 0;
+  while (dojo.phase !== "ROUND_MODAL" && safety++ < 15) {
+    const ans =
+      dojo.phase === "DOJO_RECALL_MEANING"
+        ? dojo.currentTarget.rootDefinition.split(/[,;/]/)[0]
+        : dojo.currentTarget.root;
+    const stepRes = submitAnswer(dojo, ans);
+    assert.equal(stepRes.accepted, true);
+    dojo = stepRes.state;
+  }
+  assert.equal(dojo.phase, "ROUND_MODAL");
+  assert.equal(dojo.masteredRoots.length, 2);
 });
 
 // ============================================================================
@@ -366,20 +394,20 @@ test("HTML shell, CSS, PWA manifest, DOM ID bindings, and zero-innerHTML AppSec 
     }
   }
 
-  // Verify every slider/button peer ID array in main.js also exists in index.html
+  // Verify every slider/button peer ID in main.js also exists in index.html
   for (const expectedId of [
-    "fx-vol",
     "pause-fx-vol",
-    "sfx-vol",
     "pause-sfx-vol",
-    "btn-mute-music",
     "pause-mute-btn",
-    "tension-slider",
     "pause-tension",
-    "repulsion-slider",
     "pause-repulsion",
     "node-size-slider",
     "pause-scale",
+    "boot-dojo-btn",
+    "btn-open-dojo",
+    "hint-btn",
+    "hint-banner",
+    "dojo-strip",
   ]) {
     assert.ok(htmlIds.has(expectedId), `Missing expected control id="#${expectedId}" in index.html`);
   }

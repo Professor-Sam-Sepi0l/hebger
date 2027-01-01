@@ -8,6 +8,7 @@ import { emitTrace } from "./xrayBus.js";
 
 export const STORAGE_KEYS = {
   LEXICON: "hebrewSemanticOS_Lexicon",
+  MASTERED_ROOTS: "hebrewSemanticOS_MasteredRoots",
   PROGRESS: "hebrewSemanticOS_Progress",
   SETTINGS: "hebrewSemanticOS_Settings",
 };
@@ -56,6 +57,11 @@ export function loadSavedState(customStorage = null) {
     ? [...new Set(rawLex.filter((x) => typeof x === "string" && x.length > 0))]
     : [];
 
+  const rawRoots = safeParse(store.getItem(STORAGE_KEYS.MASTERED_ROOTS), []);
+  const masteredRoots = Array.isArray(rawRoots)
+    ? [...new Set(rawRoots.filter((x) => typeof x === "string" && x.length > 0))]
+    : [];
+
   const rawProg = safeParse(store.getItem(STORAGE_KEYS.PROGRESS), null);
   const progress = {
     round: Number.isInteger(rawProg?.round) && rawProg.round >= 1 ? rawProg.round : 1,
@@ -67,15 +73,23 @@ export function loadSavedState(customStorage = null) {
     ...DEFAULT_SETTINGS,
     ...(typeof rawSettings === "object" && rawSettings ? rawSettings : {}),
   };
-  if (settings.conjugationMode !== "all") settings.conjugationMode = "core";
+  if (!["core", "all", "learned"].includes(settings.conjugationMode)) {
+    settings.conjugationMode = "core";
+  }
   if (settings.cheatScript !== "translit") settings.cheatScript = "hebrew";
 
   emitTrace("storage", "state", "loadSavedState", {
     unlockedCount: masterLexicon.length,
+    masteredRoots: masteredRoots.length,
     round: progress.round,
   });
 
-  return { masterLexicon, progress, settings };
+  return { masterLexicon, masteredRoots, progress, settings };
+}
+
+export function saveMasteredRoots(masteredRoots, customStorage = null) {
+  const store = getBackend(customStorage);
+  store.setItem(STORAGE_KEYS.MASTERED_ROOTS, JSON.stringify([...new Set(masteredRoots ?? [])]));
 }
 
 export function saveMasterLexicon(masterLexicon, customStorage = null) {
@@ -99,6 +113,7 @@ export function saveSettings(settings, customStorage = null) {
 export function clearAllSavedData(customStorage = null) {
   const store = getBackend(customStorage);
   store.removeItem(STORAGE_KEYS.LEXICON);
+  store.removeItem(STORAGE_KEYS.MASTERED_ROOTS);
   store.removeItem(STORAGE_KEYS.PROGRESS);
   store.removeItem(STORAGE_KEYS.SETTINGS);
   emitTrace("storage", "state", "clearAllSavedData", null);

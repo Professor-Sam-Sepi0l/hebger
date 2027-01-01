@@ -11,7 +11,8 @@ Instead of memorising isolated flashcards, **Hebger** treats Hebrew morphology l
 ## Key Features
 
 - **Full Alef–Tav (`א–ת`) Phono-Semantic Lexicon:** Complete 22-letter coverage across all **7 Binyanim** (Present, Past, Future, Imperative & Infinitive) and **13 Noun/Adjective Mishkalim**, accepting standard Israeli *Ktiv Maleh* (`דיבר`), defective *Ktiv Chaser* (`דבר`), pointed Hebrew (`דִּבֵּר`), and transliteration (`diber`).
-- **Construction & Deconstruction Modes:** Retrieve a root and compile it into a target word/pattern, or reverse-engineer a Hebrew word back into its Shoresh, pattern logic, and forgiving English gloss.
+- **Shoresh Dojo (Beginner Root Trainer):** Dedicated 5-root study & active-recall mode (`Study Cards → Recall Shoresh & Meaning`) with audio word examples and a **"My Learned Roots"** pool scope so new learners can master roots before compiling words from them.
+- **Construction & Deconstruction Modes:** Retrieve a root and compile it into a target word/pattern (with an optional non-spoiling `Hint` button), or reverse-engineer a Hebrew word back into its Shoresh, pattern logic, and forgiving English gloss.
 - **5-Tier Force-Directed Semantic Graph (D3.js):** Unlocked words spawn into an interactive hierarchy (`Core → Phono-Semantic Cluster → Bi-Radical Gate → Shoresh → Compiled Word`) pairing classical Semitic action etymons with *Sefer Yetzirah* articulatory mouth zones (*Motza'ei HaPeh*).
 - **Pure Hebrew RTL Kinetic Assembly:** Right-to-left (`פ ← ע ← ל`) morphological stage showing root consonants locking into Binyan & Mishkal skeletons.
 - **Cheat Sheet 2.0 (`Space` / `📖 Patterns`):** Live **Present / Past / Future / Infinitive** verb tense tabs, `עברית ↔ Translit` script toggle, inline 🔊 word audio, and round pattern filtering.
@@ -25,6 +26,7 @@ Instead of memorising isolated flashcards, **Hebger** treats Hebrew morphology l
 | Key / Button | Effect |
 | :--- | :--- |
 | `Enter` / `Compile` | Submit answer |
+| `Hint` | Reveal non-spoiling phono-semantic gate or pattern clue for the current step |
 | `Space` / `📖 Patterns` | Toggle Cheat Sheet 2.0 / advance RTL Kinetic Assembly & Flashcards |
 | `Tab` / `🕸️ Lexicon` | Open / close persistent Master Lexicon Network |
 | `Esc` / `⏸ Menu` | Pause timer (non-destructive), view How-to-Play guide, & adjust audio/scope/physics |
@@ -54,7 +56,7 @@ Then open `http://localhost:8000` (or `http://localhost:8000/circuit-lab.html` f
 - `index.html`, `styles.css`, `manifest.webmanifest` — Responsive desktop & mobile shell
 - `src/main.js` — Layer 3 coordinator, session lifecycle, and keyboard/touch router
 - `src/ui.js`, `src/graph.js`, `src/audio.js`, `src/storage.js`, `src/xray.js` — Layer 2 safe DOM UI, 5-tier D3 graphs, byte-sliced WebAudio engine, persistence, and live X-Ray HUD
-- `src/state.js` — Layer 1 pure Finite-State Machine (Construction, Deconstruction, Pause, Core/All conjugation scope)
+- `src/state.js` — Layer 1 pure Finite-State Machine (Shoresh Dojo, Construction, Deconstruction, Hints, Pause, Core/All/Learned scope)
 - `src/utils.js`, `src/patterns.js`, `src/gates.js`, `src/dataAdapter.js`, `src/xrayBus.js` — Layer 0 Hebrew orthography/gloss graders, Binyan/Mishkal catalog & RTL templates, Phono-Semantic gates, and lexicon adapter
 - `data/lexicon.json` & `data/DATA_LICENSE.md` — Compiled 22-letter Hebrew lexical dataset (`CC BY-SA 4.0`, isolated cleanly from engine code)
 - `audio/pack_01.mp3`…`pack_22.mp3` & `audio/manifest.json` — Byte-indexed 24kbps mono Hebrew pronunciation packs

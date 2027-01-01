@@ -100,7 +100,7 @@ export function compileLexiconPayload(payload) {
     const item = {
       id: raw.id || `heb_${String(i).padStart(4, "0")}`,
       root: raw.root,
-      rootDefinition: rootDictionary.all[raw.root]?.definition || raw.gloss,
+      rootDefinition: raw.rootDef || rootDictionary.all[raw.root]?.definition || raw.gloss,
       rootArity: radicals.length,
       isLoanword,
       pos: raw.pos,

@@ -31,6 +31,10 @@ export function createGameState({
     activePatterns: [...PLAYABLE_PATTERN_IDS],
     settings,
     masterLexicon: [...(saved?.masterLexicon ?? [])],
+    masteredRoots: [...(saved?.masteredRoots ?? [])],
+    sessionMode: "COMPILE", // "COMPILE" | "DOJO"
+    dojoQueue: [],
+    dojoTotal: 0,
     round: saved?.progress?.round ?? 1,
     half: saved?.progress?.half ?? 1,
     half1Data: [],
@@ -46,14 +50,22 @@ export function createGameState({
 }
 
 export function getFilteredPool(state) {
-  const coreOnly = state.settings.conjugationMode !== "all";
+  const mode = state.settings.conjugationMode;
+  const coreOnly = mode !== "all";
+  const learnedOnly = mode === "learned" && state.masteredRoots.length > 0;
+  const learnedSet = learnedOnly ? new Set(state.masteredRoots) : null;
+
   let pool = state.vocabData.filter((w) => {
     if (w.isLoanword) return false;
     if (coreOnly && !w.isCoreForm) return false;
+    if (learnedSet && !learnedSet.has(w.root)) return false;
     if (state.selectedCategory !== "ALL" && w.categoryId !== state.selectedCategory) return false;
     return true;
   });
 
+  if (pool.length === 0 && learnedSet) {
+    pool = state.vocabData.filter((w) => !w.isLoanword && learnedSet.has(w.root));
+  }
   if (pool.length === 0) {
     pool = state.vocabData.filter((w) => !w.isLoanword && (!coreOnly || w.isCoreForm));
   }
@@ -155,6 +167,8 @@ export function startPhase(state, halfOverride = null) {
 export function startNewSession(state, { category = null, settingsPatch = null } = {}) {
   let next = {
     ...state,
+    sessionMode: "COMPILE",
+    dojoQueue: [],
     selectedCategory: category ?? state.selectedCategory,
     settings: settingsPatch ? { ...state.settings, ...settingsPatch } : state.settings,
     isPaused: false,
@@ -164,6 +178,99 @@ export function startNewSession(state, { category = null, settingsPatch = null }
     next.half = 1;
   }
   return startPhase(next, next.half);
+}
+
+/**
+ * SHORESH DOJO (ROOT TRAINER FOR BEGINNERS):
+ * Builds a 5-root active-recall pack: Study preview -> Meaning-to-Root -> Root-to-Meaning.
+ */
+export function startRootDojoSession(state, { category = null, packSize = 5 } = {}) {
+  const selectedCategory = category ?? state.selectedCategory;
+  const masteredSet = new Set(state.masteredRoots ?? []);
+
+  // Group rooted core words by root
+  const byRoot = new Map();
+  for (const w of state.vocabData) {
+    if (w.isLoanword || !w.isCoreForm) continue;
+    if (selectedCategory !== "ALL" && w.categoryId !== selectedCategory) continue;
+    if (!byRoot.has(w.root)) {
+      byRoot.set(w.root, {
+        root: w.root,
+        definition: state.rootDictionary?.all?.[w.root]?.definition || w.rootDefinition,
+        gateId: w.gateId,
+        categoryId: w.categoryId,
+        examples: [],
+      });
+    }
+    const bucket = byRoot.get(w.root);
+    if (bucket.examples.length < 3 && !bucket.examples.some((e) => e.hebrewPlain === w.hebrewPlain)) {
+      bucket.examples.push(w);
+    }
+  }
+
+  let rootCards = [...byRoot.values()].filter((r) => r.examples.length > 0 && r.definition);
+  if (rootCards.length === 0) {
+    for (const w of state.vocabData) {
+      if (w.isLoanword || !w.isCoreForm) continue;
+      if (!byRoot.has(w.root)) {
+        byRoot.set(w.root, {
+          root: w.root,
+          definition: state.rootDictionary?.all?.[w.root]?.definition || w.rootDefinition,
+          gateId: w.gateId,
+          categoryId: w.categoryId,
+          examples: [w],
+        });
+      }
+    }
+    rootCards = [...byRoot.values()];
+  }
+
+  // Prefer unmastered 3-letter roots with diverse gates first
+  let unseen = rootCards.filter((r) => !masteredSet.has(r.root));
+  if (unseen.length < packSize) unseen = rootCards;
+
+  const chosen = [];
+  const usedGates = new Set();
+  for (const cand of shuffle(unseen)) {
+    if (usedGates.has(cand.gateId) && unseen.length > packSize * 2) continue;
+    chosen.push(cand);
+    usedGates.add(cand.gateId);
+    if (chosen.length >= packSize) break;
+  }
+
+  // Queue: 1) Study cards first, 2) Shuffled recall cards (Meaning -> Root and Root -> Meaning)
+  const studySteps = chosen.map((card) => ({ stepType: "DOJO_STUDY", card }));
+  const recallSteps = shuffle([
+    ...chosen.map((card) => ({ stepType: "DOJO_RECALL_ROOT", card })),
+    ...chosen.map((card) => ({ stepType: "DOJO_RECALL_MEANING", card })),
+  ]);
+  const queue = [...studySteps, ...recallSteps];
+  const first = queue[0] || null;
+
+  emitTrace("state", "ui", "startRootDojoSession", { roots: chosen.map((c) => c.root) });
+
+  return {
+    ...state,
+    sessionMode: "DOJO",
+    selectedCategory,
+    dojoQueue: queue.slice(1),
+    dojoTotal: chosen.length,
+    activeChallenges: chosen.map((c) => ({ ...c.examples[0], root: c.root, rootDefinition: c.definition })),
+    currentTarget: first
+      ? {
+          ...first.card.examples[0],
+          root: first.card.root,
+          rootDefinition: first.card.definition,
+          targetTranslation: first.card.definition,
+          dojoExamples: first.card.examples,
+        }
+      : null,
+    progressCount: 0,
+    phase: first ? first.stepType : "ROUND_MODAL",
+    isPaused: false,
+    lastEvent: "DOJO_STARTED",
+    lastDeployed: null,
+  };
 }
 
 export function togglePause(state, forceValue = null) {
@@ -300,7 +407,98 @@ export function submitAnswer(state, rawInput) {
     return finish(4);
   }
 
+  // Shoresh Dojo (Root Trainer) transitions
+  if (state.phase === "DOJO_STUDY" || state.phase === "DOJO_RECALL_ROOT") {
+    if (!checkRootMatch(rawInput, target.root)) return fail();
+    return advanceDojoQueue(state, state.phase === "DOJO_STUDY" ? 1 : 2, false);
+  }
+  if (state.phase === "DOJO_RECALL_MEANING") {
+    if (!checkTranslationMatch(rawInput, target.rootDefinition || target.targetTranslation)) return fail();
+    return advanceDojoQueue(state, 3, true);
+  }
+
   return { state, accepted: false, beepLevel: 0 };
+}
+
+function advanceDojoQueue(state, beepLevel, markRootMastered) {
+  const finishedTarget = state.currentTarget;
+  const masteredRoots =
+    markRootMastered && finishedTarget && !state.masteredRoots.includes(finishedTarget.root)
+      ? [...state.masteredRoots, finishedTarget.root]
+      : state.masteredRoots;
+  const progressCount = markRootMastered ? state.progressCount + 1 : state.progressCount;
+
+  const [nextItem, ...restQueue] = state.dojoQueue;
+  if (!nextItem) {
+    return {
+      state: {
+        ...state,
+        masteredRoots,
+        progressCount,
+        dojoQueue: [],
+        currentTarget: null,
+        phase: "ROUND_MODAL",
+        lastEvent: "DOJO_PACK_COMPLETE",
+        lastDeployed: markRootMastered ? finishedTarget : null,
+      },
+      accepted: true,
+      beepLevel: 4,
+    };
+  }
+
+  return {
+    state: {
+      ...state,
+      masteredRoots,
+      progressCount,
+      dojoQueue: restQueue,
+      currentTarget: {
+        ...nextItem.card.examples[0],
+        root: nextItem.card.root,
+        rootDefinition: nextItem.card.definition,
+        targetTranslation: nextItem.card.definition,
+        dojoExamples: nextItem.card.examples,
+      },
+      phase: nextItem.stepType,
+      lastEvent: markRootMastered ? "DOJO_ROOT_MASTERED" : "STEP_SUCCESS",
+      lastDeployed: markRootMastered ? finishedTarget : null,
+    },
+    accepted: true,
+    beepLevel,
+  };
+}
+
+export function getCurrentStepHint(state) {
+  const t = state.currentTarget;
+  if (!t) return "";
+  const parts = String(t.root ?? "").split("-").filter(Boolean);
+  switch (state.phase) {
+    case "ROOT":
+    case "DECONSTRUCT_ROOT":
+    case "DOJO_RECALL_ROOT":
+      if (parts.length >= 2) {
+        return `Hint: Starts with ${parts[0]}-${parts[1]} (${parts.length}-letter Shoresh)`;
+      }
+      return `Hint: Starts with ${t.root[0]}`;
+    case "WORD":
+      return `Hint: Starts with "${t.hebrewPlain[0]}" (${t.hebrewPlain.length} letters unpointed)`;
+    case "DEF":
+    case "DECONSTRUCT_PATTERN":
+      return `Hint: Pattern ID is "${t.basePattern}"`;
+    case "TRANS":
+    case "DECONSTRUCT_TRANS":
+    case "DOJO_RECALL_MEANING": {
+      const first = (state.phase === "DOJO_RECALL_MEANING" ? t.rootDefinition : t.targetTranslation)
+        .split(/[,;/]/)[0]
+        .replace(/^(?:to|an|a|the)\s+/i, "")
+        .trim();
+      return first ? `Hint: Starts with "${first[0]}…" (${first.length} letters)` : "";
+    }
+    case "DOJO_STUDY":
+      return `Type ${t.root} (dashes optional) to lock this Shoresh into memory`;
+    default:
+      return "";
+  }
 }
 
 export function revealCurrentStep(state) {
@@ -309,6 +507,8 @@ export function revealCurrentStep(state) {
   switch (state.phase) {
     case "ROOT":
     case "DECONSTRUCT_ROOT":
+    case "DOJO_STUDY":
+    case "DOJO_RECALL_ROOT":
       return { answerText: t.root.replace(/-/g, ""), isSelect: false };
     case "WORD":
       return { answerText: t.hebrewPlain || t.targetHebrew, isSelect: false };
@@ -317,7 +517,13 @@ export function revealCurrentStep(state) {
       return { answerText: t.patternMeaning, isSelect: true };
     case "TRANS":
     case "DECONSTRUCT_TRANS":
-      return { answerText: t.targetTranslation.split(/[,;/]/)[0].trim(), isSelect: false };
+    case "DOJO_RECALL_MEANING":
+      return {
+        answerText: (state.phase === "DOJO_RECALL_MEANING" ? t.rootDefinition : t.targetTranslation)
+          .split(/[,;/]/)[0]
+          .trim(),
+        isSelect: false,
+      };
     default:
       return { answerText: "", isSelect: false };
   }

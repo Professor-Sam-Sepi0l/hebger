@@ -26,7 +26,7 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
   let cheatSheetMode = "SCAN";
   let selectedCheatPattern = "Katav";
   let selectedCheatTense = "present";
-  let cheatScript = "hebrew"; // "hebrew" | "translit"
+  let cheatScript = "hebrew";
   let activeRootEls = [];
   let activeSlotEls = [];
   let assemblyAnimating = false;
@@ -37,15 +37,18 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
     bootConjSelect: document.getElementById("boot-conj-select"),
     bootStatus: document.getElementById("boot-status"),
     hudBar: document.getElementById("hud-bar"),
-    topControls: document.getElementById("top-controls"),
     clockDisplay: document.getElementById("clock-display"),
     roundIndicator: document.getElementById("round-indicator"),
     uiPanel: document.getElementById("ui-panel"),
     promptText: document.getElementById("prompt-text"),
+    dojoStrip: document.getElementById("dojo-strip"),
+    hintBanner: document.getElementById("hint-banner"),
     answerInput: document.getElementById("answer-input"),
     defSelect: document.getElementById("def-select"),
     submitBtn: document.getElementById("submit-btn"),
+    hintBtn: document.getElementById("hint-btn"),
     revealBtn: document.getElementById("reveal-btn"),
+    togglesRow: document.getElementById("toggles-row"),
     progressText: document.getElementById("progress-text"),
     totalText: document.getElementById("total-text"),
     defDrillToggle: document.getElementById("def-drill-toggle"),
@@ -65,8 +68,10 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
     flashCtaBtn: document.getElementById("flash-cta-btn"),
     roundModal: document.getElementById("round-modal"),
     modalTitle: document.getElementById("modal-title"),
+    modalSubtitle: document.getElementById("modal-subtitle"),
     modalHalf1: document.getElementById("modal-actions-half1"),
     modalHalf2: document.getElementById("modal-actions-half2"),
+    modalDojo: document.getElementById("modal-actions-dojo"),
     pauseModal: document.getElementById("pause-modal"),
     pauseAudioStatus: document.getElementById("pause-audio-status"),
     cheatOverlay: document.getElementById("cheat-sheet-overlay"),
@@ -100,9 +105,7 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
         className: `speaker-btn${unavailable ? " unavailable" : ""}`,
         title: unavailable
           ? "No neural MP3 clip or local Hebrew OS voice available for this form"
-          : status.mode === "mp3"
-            ? "Play Israeli Hebrew pronunciation (Neural MP3)"
-            : "Play Hebrew pronunciation (Browser he-IL TTS)",
+          : "Listen to pronunciation",
         onClick: (ev) => {
           ev.stopPropagation();
           if (!unavailable) onSpeakWord(entryOrText, { force: true });
@@ -114,7 +117,7 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
 
   function populateDefSelect() {
     clearChildren(dom.defSelect);
-    dom.defSelect.appendChild(el("option", { value: "", textContent: "Select Pattern / Binyan Logic..." }));
+    dom.defSelect.appendChild(el("option", { value: "", textContent: "Select Pattern Logic..." }));
     const seen = new Set();
     for (const pat of PATTERN_CATALOG) {
       if (pat.kind === "stem" || seen.has(pat.meaning)) continue;
@@ -133,7 +136,7 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
     dom.modeSelect.appendChild(
       el("option", {
         value: "ALL",
-        textContent: `Global Matrix — All Alef–Tav Roots (${totalRootedCount})`,
+        textContent: `Mode: Global Matrix (${totalRootedCount})`,
       })
     );
     for (const cat of availableCategories) {
@@ -150,33 +153,34 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
     if (dom.bootStatus) dom.bootStatus.textContent = text;
   }
 
-  function syncSettingsControls(settings) {
+  function syncSettingsControls(settings, masteredRootsCount = 0) {
     dom.defDrillToggle.checked = Boolean(settings.defDrill);
     dom.transDrillToggle.checked = Boolean(settings.transDrill);
     dom.voiceToggle.checked = Boolean(settings.voiceEnabled);
     dom.deconstructToggle.checked = Boolean(settings.deconstructMode);
-    if (dom.bootConjSelect) dom.bootConjSelect.value = settings.conjugationMode || "core";
+
+    for (const sel of [dom.bootConjSelect, document.getElementById("pause-conj-select")]) {
+      if (!sel) continue;
+      const learnedOpt = [...sel.options].find((o) => o.value === "learned");
+      if (learnedOpt) {
+        learnedOpt.textContent = `Scope: My Learned Roots (${masteredRootsCount})`;
+      }
+      sel.value = settings.conjugationMode || "core";
+    }
+
     cheatScript = settings.cheatScript === "translit" ? "translit" : "hebrew";
     if (dom.csScriptBtn) {
       dom.csScriptBtn.textContent = cheatScript === "hebrew" ? "Script: עברית" : "Script: Translit";
     }
 
-    for (const id of ["fx-vol", "pause-fx-vol"]) {
-      const n = document.getElementById(id);
-      if (n) n.value = String(settings.musicVolume ?? 0.3);
-    }
-    for (const id of ["sfx-vol", "pause-sfx-vol"]) {
-      const n = document.getElementById(id);
-      if (n) n.value = String(settings.sfxVolume ?? 0.8);
-    }
-    for (const id of ["btn-mute-music", "pause-mute-btn"]) {
-      const n = document.getElementById(id);
-      if (n) n.textContent = settings.musicMuted ? "Unmute Music" : "Mute Music";
-    }
+    const pFx = document.getElementById("pause-fx-vol");
+    if (pFx) pFx.value = String(settings.musicVolume ?? 0.3);
+    const pSfx = document.getElementById("pause-sfx-vol");
+    if (pSfx) pSfx.value = String(settings.sfxVolume ?? 0.8);
+    const pMute = document.getElementById("pause-mute-btn");
+    if (pMute) pMute.textContent = settings.musicMuted ? "Unmute Music" : "Mute Music";
     const pVoice = document.getElementById("pause-voice-toggle");
     if (pVoice) pVoice.checked = Boolean(settings.voiceEnabled);
-    const pConj = document.getElementById("pause-conj-select");
-    if (pConj) pConj.value = settings.conjugationMode || "core";
   }
 
   function formatClock(seconds) {
@@ -185,21 +189,41 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
     dom.clockDisplay.textContent = `${m}:${s}`;
   }
 
+  function showHintText(text) {
+    if (!text) return;
+    dom.hintBanner.textContent = text;
+    dom.hintBanner.style.display = "block";
+  }
+
+  function clearHint() {
+    dom.hintBanner.textContent = "";
+    dom.hintBanner.style.display = "none";
+  }
+
   function renderPrompt(state) {
     const target = state.currentTarget;
+    clearHint();
+    clearChildren(dom.dojoStrip);
+    dom.dojoStrip.style.display = "none";
+
+    const isDojo = state.sessionMode === "DOJO";
+    dom.togglesRow.style.visibility = isDojo ? "hidden" : "visible";
     dom.progressText.textContent = String(state.progressCount);
-    dom.totalText.textContent = String(state.activeChallenges.length);
-    dom.roundIndicator.textContent = `R_${state.round}.${state.half}`;
+    dom.totalText.textContent = String(isDojo ? state.dojoTotal : state.activeChallenges.length);
+    dom.roundIndicator.textContent = isDojo ? "DOJO" : `R_${state.round}.${state.half}`;
+    dom.submitBtn.textContent = isDojo ? "Confirm" : "Compile";
 
     if (!target) return;
 
     clearChildren(dom.promptText);
     const patColor = PATTERN_COLORS[target.basePattern] || "#facc15";
-    const rootDef = state.rootDictionary?.all?.[target.root]?.definition || target.rootDefinition || "Root";
+    // Prefer homograph-aligned entry rootDefinition so e.g. חָלוּק ("divided") shows "to divide" rather than "to slip"
+    const rootDef = target.rootDefinition || state.rootDictionary?.all?.[target.root]?.definition || "Root";
 
     const showTextInput = (placeholder) => {
       dom.answerInput.style.display = "inline-block";
       dom.defSelect.style.display = "none";
+      dom.hintBtn.style.display = "inline-block";
       dom.revealBtn.style.display = "inline-block";
       dom.answerInput.value = "";
       dom.answerInput.placeholder = placeholder;
@@ -209,71 +233,105 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
     const showSelectInput = () => {
       dom.answerInput.style.display = "none";
       dom.defSelect.style.display = "inline-block";
+      dom.hintBtn.style.display = "inline-block";
       dom.revealBtn.style.display = "inline-block";
       dom.defSelect.value = "";
       dom.defSelect.focus();
     };
 
     if (state.phase === "ROOT") {
+      // No 2-letter gate spoiler here — gated behind the Hint button!
       dom.promptText.append(
-        el("span", { style: { color: "#facc15", fontWeight: "700" }, textContent: "Step 1 — Retrieve Root: " }),
-        el("span", { textContent: `${rootDef} ` }),
-        el("span", {
-          style: { color: "#64748b", fontSize: "13px" },
-          textContent: `[${target.gateId}]`,
-        })
+        el("span", { style: { color: "#facc15" }, textContent: "Step 1 — Retrieve Root: " }),
+        el("span", { textContent: rootDef })
       );
-      showTextInput("Type Hebrew root (e.g. כ-ת-ב or כתב)...");
+      showTextInput("Type 3-letter root (click Hint for 2-letter onset)...");
     } else if (state.phase === "WORD") {
       dom.promptText.append(
-        el("span", { style: { color: patColor, fontWeight: "700" }, textContent: "Step 2 — Compile Word: " }),
+        el("span", { style: { color: patColor }, textContent: "Step 2 — Compile Word: " }),
         el("strong", { textContent: target.root }),
         el("span", { textContent: `  +  ${target.grammarBadge}` })
       );
-      showTextInput("Type עברית (Ktiv Maleh or Pointed) or transliteration...");
+      showTextInput("Type עברית or transliteration...");
     } else if (state.phase === "DEF") {
       const meta = getPatternMeta(target.basePattern);
       dom.promptText.append(
-        el("span", { style: { color: "#10b981", fontWeight: "700" }, textContent: "Step 3 — Match Pattern Logic: " }),
+        el("span", { style: { color: "#10b981" }, textContent: "Step 3 — Match Logic: " }),
         el("strong", { style: { color: patColor }, textContent: `${meta.title} (${meta.hebrewTitle})` })
       );
       showSelectInput();
     } else if (state.phase === "TRANS") {
       dom.promptText.append(
-        el("span", { style: { color: "#38bdf8", fontWeight: "700" }, textContent: "Step 4 — Deduce English Meaning: " }),
-        el("strong", { textContent: `${target.hebrewNiqqud}` }),
-        el("span", { style: { color: "#94a3b8" }, textContent: ` (${rootDef} + ${target.grammarBadge})` })
+        el("span", { style: { color: "#38bdf8" }, textContent: "Step 4 — Deduce Meaning: " }),
+        el("strong", { textContent: target.hebrewNiqqud }),
+        el("span", { style: { color: "#9ca3af" }, textContent: ` (${rootDef} + ${target.grammarBadge})` })
       );
-      showTextInput("Type English meaning (leading 'to / a / the' optional)...");
+      showTextInput("Type English translation...");
     } else if (state.phase === "DECONSTRUCT_ROOT") {
       dom.promptText.append(
-        el("span", { style: { color: "#a855f7", fontWeight: "700" }, textContent: "Deconstruct 1 — Extract Root: " }),
-        el("strong", { style: { fontSize: "22px" }, textContent: target.hebrewNiqqud }),
-        el("span", { style: { color: "#94a3b8" }, textContent: ` (${target.translit})` }),
+        el("span", { style: { color: "#a855f7" }, textContent: "Deconstruct 1 — Extract Root: " }),
+        el("strong", { style: { fontSize: "21px" }, textContent: target.hebrewNiqqud }),
+        el("span", { style: { color: "#9ca3af" }, textContent: ` (${target.translit})` }),
         buildSpeakerButton(target)
       );
-      showTextInput("Extract the root consonants (e.g. כ-ת-ב or כתב)...");
+      showTextInput("Extract the root consonants...");
     } else if (state.phase === "DECONSTRUCT_PATTERN") {
       dom.promptText.append(
-        el("span", { style: { color: "#10b981", fontWeight: "700" }, textContent: "Deconstruct 2 — Identify Pattern Logic: " }),
+        el("span", { style: { color: "#10b981" }, textContent: "Deconstruct 2 — Identify Logic: " }),
         el("strong", { textContent: target.hebrewNiqqud }),
-        el("span", { style: { color: "#94a3b8" }, textContent: ` [Root ${target.root}]` })
+        el("span", { style: { color: "#9ca3af" }, textContent: ` [${target.root}]` })
       );
       showSelectInput();
     } else if (state.phase === "DECONSTRUCT_TRANS") {
       dom.promptText.append(
-        el("span", { style: { color: "#38bdf8", fontWeight: "700" }, textContent: "Deconstruct 3 — Deduce Meaning: " }),
+        el("span", { style: { color: "#38bdf8" }, textContent: "Deconstruct 3 — Deduce Meaning: " }),
         el("strong", { textContent: target.hebrewNiqqud }),
-        el("span", { style: { color: "#94a3b8" }, textContent: ` (${rootDef} + ${target.patternMeaning})` })
+        el("span", { style: { color: "#9ca3af" }, textContent: ` (${rootDef} + ${target.patternMeaning})` })
       );
-      showTextInput("Type English meaning...");
+      showTextInput("Type English translation...");
+    } else if (state.phase === "DOJO_STUDY") {
+      dom.promptText.append(
+        el("span", { style: { color: "#10b981" }, textContent: "Learn Shoresh: " }),
+        el("strong", { style: { color: "#facc15", fontSize: "22px" }, textContent: target.root }),
+        el("span", { textContent: `  —  ${rootDef}` })
+      );
+      const examples = target.dojoExamples || [target];
+      for (const ex of examples.slice(0, 2)) {
+        dom.dojoStrip.appendChild(
+          el("span", { className: "dojo-chip" }, [
+            el("strong", { style: { color: "#f4f4f6" }, textContent: ex.hebrewNiqqud }),
+            el("span", { style: { color: "#9ca3af" }, textContent: `(${ex.translit}) "${ex.gloss.split(";")[0]}"` }),
+            buildSpeakerButton(ex),
+          ])
+        );
+      }
+      dom.dojoStrip.style.display = "flex";
+      dom.hintBtn.style.display = "none";
+      dom.answerInput.style.display = "inline-block";
+      dom.defSelect.style.display = "none";
+      dom.answerInput.value = "";
+      dom.answerInput.placeholder = `Type ${target.root.replace(/-/g, "")} once to lock it in...`;
+      dom.answerInput.focus();
+      if (examples[0]) onSpeakWord(examples[0], { force: false });
+    } else if (state.phase === "DOJO_RECALL_ROOT") {
+      dom.promptText.append(
+        el("span", { style: { color: "#facc15" }, textContent: "Recall Shoresh: " }),
+        el("span", { textContent: rootDef })
+      );
+      showTextInput("Type the 3-letter Hebrew root...");
+    } else if (state.phase === "DOJO_RECALL_MEANING") {
+      dom.promptText.append(
+        el("span", { style: { color: "#38bdf8" }, textContent: "Recall Root Meaning: " }),
+        el("strong", { style: { color: "#facc15", fontSize: "22px" }, textContent: target.root })
+      );
+      showTextInput("Type English core meaning...");
     }
   }
 
   function flashAnswerError() {
     const activeEl = dom.defSelect.style.display !== "none" ? dom.defSelect : dom.answerInput;
     activeEl.classList.add("error");
-    setTimeout(() => activeEl.classList.remove("error"), 420);
+    setTimeout(() => activeEl.classList.remove("error"), 400);
   }
 
   // --- PURE HEBREW RTL KINETIC ASSEMBLY ---
@@ -289,7 +347,7 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
 
     dom.assemblyFlash.style.borderColor = color;
     dom.assemRule.textContent = `${meta.hebrewTitle} • ${target.grammarBadge}`;
-    dom.assemblyCtaBtn.textContent = "⚡ Assemble Word [Space]";
+    dom.assemblyCtaBtn.textContent = "PRESS SPACE TO ASSEMBLE";
 
     const templateRow = el("div", { className: "template-container", dir: "rtl" });
     const slotByIndex = {};
@@ -336,18 +394,18 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
         setTimeout(() => {
           rootEl.style.opacity = "0";
           slotEl.style.color = color;
-          slotEl.style.borderColor = color;
-          slotEl.style.borderStyle = "solid";
+          slotEl.style.borderBottomColor = color;
+          slotEl.style.borderBottomStyle = "solid";
           slotEl.textContent = rootEl.textContent;
           audio.playNodeClick();
-        }, 440);
-      }, i * 170);
+        }, 430);
+      }, i * 165);
     });
 
-    const totalMs = activeRootEls.length * 170 + 540;
+    const totalMs = activeRootEls.length * 165 + 520;
     setTimeout(() => {
       assemblyAnimating = false;
-      dom.assemblyCtaBtn.textContent = "✨ Reveal Compiled Word [Space]";
+      dom.assemblyCtaBtn.textContent = "PRESS SPACE TO REVEAL";
       audio.playSuccessBeep(4);
       if (onComplete) onComplete();
     }, totalMs);
@@ -375,7 +433,7 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
     dom.wordFlash.classList.remove("active");
   }
 
-  // --- CHEAT SHEET 2.0 (4-TENSE TABS + HEBREW/TRANSLIT TOGGLE + INLINE AUDIO) ---
+  // --- CHEAT SHEET 2.0 ---
   function renderCheatSheetGrid(vocabData, activePatterns) {
     clearChildren(dom.csBinyanim);
     clearChildren(dom.csMishkalim);
@@ -418,7 +476,7 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
         el("p", {
           style: { color: "#cbd5e1", margin: 0 },
           textContent:
-            "Filter Mode: Tap pattern pills above to enable or disable specific Binyanim & Mishkalim for your next round.",
+            "Filter Mode: Click pattern pills above to enable or disable specific Binyanim & Mishkalim for upcoming rounds.",
         })
       );
     }
@@ -445,16 +503,16 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
             style: { color: meta.color, margin: "0 0 4px" },
             textContent: `${meta.title} — ${meta.hebrewTitle}`,
           }),
-          el("p", { style: { color: "#94a3b8", fontSize: "13px", margin: 0 }, textContent: `Logic: ${meta.meaning}` }),
+          el("p", { style: { color: "#9ca3af", fontSize: "13px", margin: 0 }, textContent: `Logic: ${meta.meaning}` }),
         ]),
         el("div", {
           dir: "rtl",
           style: {
-            background: "#151925",
-            border: `1.5px solid ${meta.color}`,
-            padding: "8px 14px",
-            borderRadius: "8px",
-            fontSize: "22px",
+            background: "#16161f",
+            border: `1px solid ${meta.color}`,
+            padding: "6px 14px",
+            borderRadius: "7px",
+            fontSize: "21px",
             fontWeight: "800",
             letterSpacing: "2px",
           },
@@ -490,7 +548,7 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
         el("p", {
           style: { color: "#fbbf24", fontSize: "13px", marginTop: "10px" },
           textContent:
-            "Hebrew Grammar Note: Pure passive Binyanim (Pu'al & Huf'al) have no infinitive (שם הפועל) in Hebrew — switch to Present, Past, or Future above!",
+            "Pure passive Binyanim (Pu'al & Huf'al) have no infinitive in Hebrew — switch to Present, Past, or Future.",
         })
       );
       return;
@@ -503,7 +561,7 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
 
     const ul = el("ul", { className: "cs-example-list" });
     if (examples.length === 0) {
-      ul.appendChild(el("li", { style: { color: "#64748b", padding: "8px 0" }, textContent: "No examples for this filter." }));
+      ul.appendChild(el("li", { style: { color: "#6b7280", padding: "8px 0" }, textContent: "No examples for this filter." }));
     } else {
       for (const ex of examples) {
         const primaryLabel =
@@ -514,15 +572,15 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
         ul.appendChild(
           el("li", { className: "cs-example-row" }, [
             el("div", {}, [
-              el("strong", { style: { color: meta.color, fontSize: "16.5px" }, textContent: primaryLabel }),
+              el("strong", { style: { color: meta.color, fontSize: "16px" }, textContent: primaryLabel }),
               el("span", {
-                style: { color: "#94a3b8", fontSize: "12.5px", marginLeft: "8px" },
+                style: { color: "#9ca3af", fontSize: "12.5px", marginLeft: "8px" },
                 textContent: cheatScript === "hebrew" ? `(${ex.translit})` : `[${ex.root}]`,
               }),
-              el("span", { style: { color: "#e2e8f0", marginLeft: "8px" }, textContent: `— ${ex.targetTranslation}` }),
+              el("span", { style: { color: "#e5e7eb", marginLeft: "8px" }, textContent: `— ${ex.targetTranslation}` }),
               el("span", {
-                style: { color: "#64748b", fontSize: "12px", marginLeft: "8px" },
-                textContent: `[Root: ${ex.root}]`,
+                style: { color: "#6b7280", fontSize: "12px", marginLeft: "8px" },
+                textContent: `[${ex.root}]`,
               }),
             ]),
             buildSpeakerButton(ex),
@@ -533,7 +591,6 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
     dom.csDetails.appendChild(ul);
   }
 
-  // --- NODE INSPECTION PANEL (SHOWS GATE CORE MEANING & SEFER YETZIRAH ZONES) ---
   function showNodeInfo(node) {
     clearChildren(dom.infoSpeakerWrap);
     dom.infoTitle.textContent = node.label;
@@ -550,7 +607,7 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
       dom.infoSubtitle.textContent = `Tier 3 • ${gInfo?.cluster || "Bi-Radical Gate"}`;
       dom.infoDesc.textContent = gInfo?.coreMeaning || "Bi-radical consonant onset connecting related roots.";
     } else if (node.type === "tri") {
-      const arityLabel = (node.arity || 3) >= 4 ? "Quad-Radical Root (4-Letter Shoresh)" : "Tri-Radical Root (3-Letter Shoresh)";
+      const arityLabel = (node.arity || 3) >= 4 ? "4-Letter Shoresh" : "3-Letter Shoresh";
       dom.infoSubtitle.textContent = `Tier 4 • ${arityLabel}`;
       dom.infoDesc.textContent = `Core Meaning: ${node.rootDefinition || "Hebrew root kernel."}`;
     } else if (node.type === "word" && node.entry) {
@@ -565,7 +622,6 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
   function showGameHud(visible) {
     dom.bootScreen.style.display = visible ? "none" : "flex";
     dom.hudBar.style.display = visible ? "flex" : "none";
-    dom.topControls.style.display = visible ? "flex" : "none";
     dom.uiPanel.style.display = visible ? "block" : "none";
     if (!visible) {
       dom.infoPanel.style.display = "none";
@@ -584,14 +640,24 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
 
   function showRoundModal(state) {
     dom.uiPanel.style.display = "none";
-    if (state.half === 1 && state.half2Data.length > 0) {
+    if (state.sessionMode === "DOJO") {
+      dom.modalTitle.textContent = `5-Root Dojo Pack Mastered!`;
+      dom.modalSubtitle.textContent = `Total Learned Roots: ${state.masteredRoots.length}. Keep learning new roots or compile words using your learned roots!`;
+      dom.modalHalf1.style.display = "none";
+      dom.modalHalf2.style.display = "none";
+      dom.modalDojo.style.display = "flex";
+    } else if (state.half === 1 && state.half2Data.length > 0) {
       dom.modalTitle.textContent = `Round ${state.round} — Phase 1 Complete`;
+      dom.modalSubtitle.textContent = "Saved to your persistent Master Lexicon.";
       dom.modalHalf1.style.display = "block";
       dom.modalHalf2.style.display = "none";
+      dom.modalDojo.style.display = "none";
     } else {
       dom.modalTitle.textContent = `Round ${state.round} Complete!`;
+      dom.modalSubtitle.textContent = "Saved to your persistent Master Lexicon.";
       dom.modalHalf1.style.display = "none";
       dom.modalHalf2.style.display = "block";
+      dom.modalDojo.style.display = "none";
     }
     dom.roundModal.style.display = "flex";
   }
@@ -632,6 +698,7 @@ export function createUiController({ audio, onSpeakWord, onPatternFilterToggle }
     setBootStatus,
     syncSettingsControls,
     formatClock,
+    showHintText,
     renderPrompt,
     flashAnswerError,
     openAssemblyStage,
