@@ -1,6 +1,6 @@
 # Hebger — Hebrew Semantic Engine
 
-**Live Demo:** [https://professor-sam-sepi0l.github.io/hebger/](https://professor-sam-sepi0l.github.io/hebger/)
+**Live Demo:** [https://professor-sam-sepi0l.github.io/hebger/](https://professor-sam-sepi0l.github.io/hebger/) · **Support:** [☕ Buy me a coffee](https://ko-fi.com/sepi0l)
 
 An interactive, root-based Hebrew learning game and force-directed linguistic graph visualiser built with **Vanilla JavaScript**, **D3.js v7**, and the **Web Audio API**.
 

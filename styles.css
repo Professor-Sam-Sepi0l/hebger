@@ -122,7 +122,9 @@ select.boot-select:focus {
   background: none;
   border: none;
   color: #9ca3af;
+  font-family: inherit;
   font-size: 12px;
+  text-decoration: none;
   cursor: pointer;
   padding: 4px 6px;
   transition: color 0.15s;
@@ -130,6 +132,14 @@ select.boot-select:focus {
 
 .ghost-link:hover {
   color: #f59e0b;
+}
+
+.ghost-link.support {
+  color: #d1d5db;
+}
+
+.ghost-link.support:hover {
+  color: #fbbf24;
 }
 
 .ghost-link.danger:hover {
